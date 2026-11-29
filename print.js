@@ -4,6 +4,8 @@
 // pdf-writer.js, which are imported on demand -- most visits never print,
 // so they don't load with the game.
 
+import { safeStorage } from './safe-storage.js';
+
 const PAPER_KEY = 'print-paper';
 const PER_PAGE_KEY = 'print-per-page';
 const ANSWER_KEY_KEY = 'print-answer-key';
@@ -32,32 +34,32 @@ export function applyPrint(GameClass) {
     const labelsToggle = document.getElementById('print-axis-labels');
     const paperButtons = [...document.querySelectorAll('#print-paper button')];
 
-    let paper = localStorage.getItem(PAPER_KEY);
+    let paper = safeStorage.getItem(PAPER_KEY);
     if (paper !== 'letter' && paper !== 'a4') paper = defaultPaper();
     const setPaper = (value) => {
       paper = value;
-      localStorage.setItem(PAPER_KEY, value);
+      safeStorage.setItem(PAPER_KEY, value);
       paperButtons.forEach(btn => btn.setAttribute('aria-checked', String(btn.dataset.value === value)));
     };
     setPaper(paper);
     paperButtons.forEach(btn => btn.addEventListener('click', () => { setPaper(btn.dataset.value); refresh(); }));
 
-    const savedPerPage = localStorage.getItem(PER_PAGE_KEY);
+    const savedPerPage = safeStorage.getItem(PER_PAGE_KEY);
     if ([...perPageSelect.options].some(o => o.value === savedPerPage)) perPageSelect.value = savedPerPage;
     perPageSelect.addEventListener('change', () => {
-      localStorage.setItem(PER_PAGE_KEY, perPageSelect.value);
+      safeStorage.setItem(PER_PAGE_KEY, perPageSelect.value);
       refresh();
     });
 
-    keyToggle.checked = localStorage.getItem(ANSWER_KEY_KEY) !== 'false';
+    keyToggle.checked = safeStorage.getItem(ANSWER_KEY_KEY) !== 'false';
     keyToggle.addEventListener('change', () => {
-      localStorage.setItem(ANSWER_KEY_KEY, keyToggle.checked);
+      safeStorage.setItem(ANSWER_KEY_KEY, keyToggle.checked);
       refresh();
     });
 
-    labelsToggle.checked = localStorage.getItem(AXIS_LABELS_KEY) === 'true';
+    labelsToggle.checked = safeStorage.getItem(AXIS_LABELS_KEY) === 'true';
     labelsToggle.addEventListener('change', () => {
-      localStorage.setItem(AXIS_LABELS_KEY, labelsToggle.checked);
+      safeStorage.setItem(AXIS_LABELS_KEY, labelsToggle.checked);
       refresh();
     });
 

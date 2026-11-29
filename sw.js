@@ -1,6 +1,7 @@
 // Service worker for offline play.
 //
-// Two kinds of content, two different update strategies:
+// Three kinds of content, three different update strategies (anything on
+// another origin that isn't listed in APP_SHELL is left alone entirely):
 //
 //  - App shell (HTML/CSS/JS + Firebase SDK): served instantly from cache.
 //    Whenever the app is opened with a connection, the ENTIRE shell is
@@ -19,6 +20,10 @@
 //    independent (one book's CSV doesn't call into another's), so plain
 //    per-file stale-while-revalidate is safe here — serve cached
 //    immediately, refresh that one file in the background.
+//
+//  - Everything else of ours (the How to Solve pages and their images,
+//    changelog.md): network first, so it is never stale, falling back to the
+//    last copy seen when offline.
 const SHELL_CACHE_NAME = 'msb-shell-v3';
 const DATA_CACHE_NAME = 'msb-data-v1';
 
@@ -42,6 +47,8 @@ const APP_SHELL = [
   './solver-nudges.js',
   './constants.js',
   './geometry.js',
+  './safe-storage.js',
+  './changelog.js',
   './print.js',
   './print-booklet.js',
   './pdf-writer.js',
@@ -50,8 +57,17 @@ const APP_SHELL = [
   'https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore-compat.js',
 ];
 
+// The directory this worker serves, e.g. .../multiverse-star-battle/
+const ROOT = new URL('./', self.location.href);
+const SHELL_URLS = new Set(APP_SHELL.map((path) => new URL(path, ROOT).href));
+
 function isDataRequest(url) {
   return url.pathname.includes('/data/');
+}
+
+// The game's own page, with any query string (but not doc.html).
+function isGamePage(url) {
+  return url.pathname === ROOT.pathname || url.pathname === `${ROOT.pathname}index.html`;
 }
 
 self.addEventListener('install', (event) => {
@@ -64,6 +80,10 @@ self.addEventListener('install', (event) => {
           cache.add(url).catch((err) => console.warn('[sw] precache failed:', url, err))
         )
       ))
+      // The page that registers us has already fetched the book list without
+      // us, so cache it now rather than on the next visit.
+      .then(() => caches.open(DATA_CACHE_NAME))
+      .then((cache) => cache.add('./data/manifest.json').catch((err) => console.warn('[sw] precache failed: manifest', err)))
       .then(() => self.skipWaiting())
   );
 });
@@ -118,8 +138,14 @@ self.addEventListener('fetch', (event) => {
   if (req.method !== 'GET') return;
 
   const url = new URL(req.url);
+  const ours = url.origin === ROOT.origin;
 
-  if (isDataRequest(url)) {
+  // Other origins (Firestore, sign-in, ...) must go straight to the network:
+  // caching them would serve stale answers forever. The one exception is the
+  // SDK files listed in APP_SHELL.
+  if (!ours && !SHELL_URLS.has(url.href)) return;
+
+  if (ours && isDataRequest(url)) {
     // Per-file stale-while-revalidate: safe here since each data file is
     // independent of the others.
     event.respondWith(
@@ -150,7 +176,7 @@ self.addEventListener('fetch', (event) => {
   // page itself, also kick off the atomic whole-shell background refresh
   // described above, so routine deploys are picked up automatically
   // without ever needing a manual cache-name bump.
-  if (req.mode === 'navigate' || url.pathname.endsWith('/') || url.pathname.endsWith('index.html')) {
+  if (ours && isGamePage(url)) {
     event.waitUntil(updateShellCacheAtomically());
 
     // This is a single-page app: every URL, whatever its query string
@@ -165,13 +191,18 @@ self.addEventListener('fetch', (event) => {
     // connection) fails outright with a bare network error instead of
     // loading the identical cached shell, which would run it just fine.
     event.respondWith(
-      caches.match('./index.html').then((cached) => cached || fetch(req))
+      fromShellCache(new URL('./index.html', ROOT).href).then((cached) => cached || fetch(req))
     );
     return;
   }
 
+  if (!SHELL_URLS.has(url.href)) {
+    event.respondWith(networkFirst(event, url));
+    return;
+  }
+
   event.respondWith(
-    caches.match(req).then((cached) => {
+    fromShellCache(req).then((cached) => {
       if (cached) return cached;
       // Not in cache at all (shouldn't normally happen for shell files
       // after install, but cover it) — fetch from network and cache it.
@@ -185,3 +216,27 @@ self.addEventListener('fetch', (event) => {
     })
   );
 });
+
+// Looks only in our own shell cache: caches.match() would search every cache
+// on the origin, other apps' included.
+function fromShellCache(request) {
+  return caches.open(SHELL_CACHE_NAME).then((cache) => cache.match(request));
+}
+
+async function networkFirst(event, url) {
+  // Keyed without the query string: doc.html?file=... is one page, and the
+  // script on it picks the document.
+  const key = url.origin + url.pathname;
+  const cache = await caches.open(SHELL_CACHE_NAME);
+  try {
+    const res = await fetch(event.request);
+    if (res.ok) {
+      event.waitUntil(cache.put(key, res.clone()).catch((err) => console.warn('[sw] could not cache:', key, err)));
+    }
+    return res;
+  } catch (err) {
+    const cached = await cache.match(key);
+    if (cached) return cached;
+    throw err;
+  }
+}

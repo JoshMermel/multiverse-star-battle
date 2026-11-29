@@ -1,6 +1,7 @@
 import { PuzzleSolver } from './solver.js';
 import { CELL, HINT_COLOR, HINT_SOURCE_VARIANTS, HIGHLIGHT_COLORS, HIGHLIGHT_TEXTURES, markColor, markTexture, makeMark } from './constants.js';
 import { storageManager } from './storage.js';
+import { safeStorage } from './safe-storage.js';
 import { isRegionlessBoard } from './geometry.js';
 import { applyRenderer } from './renderer.js';
 import { applyInput } from './input.js';
@@ -74,18 +75,34 @@ class StarBattleGame {
         // tier file as its own browsable book.
         const isArbitraryCsv = catId && !manifestCat && !catId.startsWith('daily_');
 
+        let unknownBook = false;
         if (isArbitraryCsv) {
           // Unlike the select-change path, nothing else toggles loading
           // state here, and browse-btn starts disabled in index.html.
           this.setLoading(true);
           try {
             await this.loadCategory(catId, puzNum ?? this._getRememberedPuzzleNum(catId));
+          } catch (err) {
+            console.warn(`Could not open book '${catId}':`, err);
+            unknownBook = true;
           } finally {
             this.setLoading(false);
           }
-        } else {
-          catSelect.value = manifestCat ? manifestCat.id : this.categories[0].id;
-          catSelect.dispatchEvent(new CustomEvent('change', { detail: { targetPuz: puzNum } }));
+        }
+
+        if (!isArbitraryCsv || unknownBook) {
+          // A removed or mistyped book falls back to the default one, whose
+          // puzzle number has nothing to do with the one in the URL.
+          const target = manifestCat ?? this.categories[0];
+          catSelect.value = target.id;
+          catSelect.dispatchEvent(new CustomEvent('change', {
+            detail: unknownBook
+              ? {
+                targetPuz: this._getRememberedPuzzleNum(target.id),
+                notice: `Couldn't open that book, so here is ${target.label}.`,
+              }
+              : { targetPuz: puzNum },
+          }));
         }
       }
     } catch (e) {
@@ -174,7 +191,7 @@ class StarBattleGame {
     // Tab mode depends on the board containers created just above, so (like
     // axis labels) it's applied here per puzzle load rather than at initial
     // settings setup, where the boards don't exist yet.
-    this._applyTabMode(localStorage.getItem('setting-tab-mode') === 'true');
+    this._applyTabMode(safeStorage.getItem('setting-tab-mode') === 'true');
 
     this.updateVisuals();
   }
@@ -289,8 +306,10 @@ class StarBattleGame {
 
   showToastOnLoad(catId, puzId) {
     if (this.isDailyCategory(catId)) {
+      // The daily puzzles turn over on Boston time (see _getBostonDateStr),
+      // so name that date, not the device's.
       const today = new Date().toLocaleDateString(undefined, {
-        month: 'long', day: 'numeric'
+        timeZone: 'America/New_York', month: 'long', day: 'numeric'
       });
       const label = this.currentPuzzle?.dailyLabel ?? '';
       const sundayNote = label === 'Expert' ? ' ☀️ Sundays only' : '';
@@ -477,7 +496,7 @@ class StarBattleGame {
     const delay = debounceMs ?? (type === CELL.DOT ? 200 : 0);
 
     const autoFillEnabled = !this._suppressAutoFill &&
-      localStorage.getItem('setting-auto-fill-dots') === 'true';
+      safeStorage.getItem('setting-auto-fill-dots') === 'true';
 
     // Automatically fill dots in the same row, column, and region when placing a star.
     if (type === CELL.STAR && autoFillEnabled) {
@@ -529,7 +548,7 @@ class StarBattleGame {
   // null: errors, "already solved", the peek at the solution) show the full
   // hint at once.
   getHint() {
-    const incremental = localStorage.getItem('setting-incremental-hints') === 'true';
+    const incremental = safeStorage.getItem('setting-incremental-hints') === 'true';
     const state = this.state.join(',');
     const step = this._hintStep;
     const live = incremental && step && step.solver === this.solver && step.state === state;

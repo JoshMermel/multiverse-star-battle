@@ -547,19 +547,29 @@ export class PuzzleSolver {
       .map(ou => `${ou.label}:${ou.indices.filter(i => this.vState(i) === CELL.STAR).length}`)
       .sort()
       .join('|');
+    // Only the LATEST answer per (unit, level, quota) is kept. A completion
+    // list can run to hundreds of thousands of combos, and a superseded one
+    // is almost never asked for again (boards mostly only fill up; after an
+    // undo it's simply recomputed), so keeping one per past board state grew
+    // without bound -- gigabytes after ~100 hints on a 25x25.
     if (!this._unitCompletionsCache) this._unitCompletionsCache = new Map();
-    const cacheKey = `${unit.label}|${level}|${quota}|${ownState}|${depState}`;
-    if (!this._unitCompletionsCache.has(cacheKey)) {
-      let value;
-      if (level === 'weak') value = [this._enumerateUnitCompletions(unit, false, quota)];
-      else if (level === 'strong') value = [this._enumerateUnitCompletions(unit, true, quota)];
-      else {
-        const scopes = unit.boardIdx !== undefined ? [unit.boardIdx] : this.boardIndices;
-        value = scopes.map(bIdx => this._enumerateUnitCompletions(unit, true, quota, null, bIdx));
-      }
-      this._unitCompletionsCache.set(cacheKey, value);
+    const slot = `${unit.label}|${level}|${quota}`;
+    const stateKey = `${ownState}|${depState}`;
+    const cached = this._unitCompletionsCache.get(slot);
+    if (cached && cached.stateKey === stateKey) return cached.value;
+
+    // Drop the stale list before enumerating its replacement, so both are
+    // never held at once.
+    this._unitCompletionsCache.delete(slot);
+    let value;
+    if (level === 'weak') value = [this._enumerateUnitCompletions(unit, false, quota)];
+    else if (level === 'strong') value = [this._enumerateUnitCompletions(unit, true, quota)];
+    else {
+      const scopes = unit.boardIdx !== undefined ? [unit.boardIdx] : this.boardIndices;
+      value = scopes.map(bIdx => this._enumerateUnitCompletions(unit, true, quota, null, bIdx));
     }
-    return this._unitCompletionsCache.get(cacheKey);
+    this._unitCompletionsCache.set(slot, { stateKey, value });
+    return value;
   }
 
   // Every OTHER unit sharing at least one cell with `unit` -- the

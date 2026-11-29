@@ -1,6 +1,7 @@
 // Mixin for binding DOM input events and setting up UI controls.
 
 import { CELL } from './constants.js';
+import { safeStorage } from './safe-storage.js';
 import { parseChangelog, unseenSections, renderMarkdown } from './changelog.js';
 
 export function applyInput(GameClass) {
@@ -36,9 +37,7 @@ export function applyInput(GameClass) {
 
     storageManager.setCallbacks({
       onAuthChange: updateAuthBtn,
-      onCloudDataLoaded: () => {
-        this.loadProgress({ suppressWinToast: true });
-      }
+      onCloudDataLoaded: () => this.refreshAfterCloudSync()
     });
 
     authBtn.onclick = () => {
@@ -81,9 +80,9 @@ export function applyInput(GameClass) {
     // remember that they've seen it so it won't pop up again.
     // Remembered so the changelog popup (setupChangelogModal) can skip
     // first-time visitors, who already have the help modal to read.
-    this._isFirstVisit = !localStorage.getItem('has-seen-help-modal');
+    this._isFirstVisit = !safeStorage.getItem('has-seen-help-modal');
     if (this._isFirstVisit) {
-      localStorage.setItem('has-seen-help-modal', 'true');
+      safeStorage.setItem('has-seen-help-modal', 'true');
       open();
     }
   };
@@ -137,11 +136,11 @@ export function applyInput(GameClass) {
     if (sections.length === 0) return;
 
     let seen = null;
-    try { seen = JSON.parse(localStorage.getItem(CHANGELOG_SEEN_KEY)); } catch (e) { /* corrupt -> treat as unset */ }
+    try { seen = JSON.parse(safeStorage.getItem(CHANGELOG_SEEN_KEY)); } catch (e) { /* corrupt -> treat as unset */ }
     const fresh = Array.isArray(seen) ? unseenSections(sections, seen) : (this._isFirstVisit ? [] : sections);
     if (fresh.length === 0 && Array.isArray(seen)) return;
 
-    localStorage.setItem(CHANGELOG_SEEN_KEY, JSON.stringify(sections.map(s => s.heading)));
+    safeStorage.setItem(CHANGELOG_SEEN_KEY, JSON.stringify(sections.map(s => s.heading)));
     if (fresh.length > 0) show(fresh.slice(0, CHANGELOG_MAX_AUTO));
   };
 
@@ -212,12 +211,12 @@ export function applyInput(GameClass) {
 
     for (const { key, applyOnInit, onChange } of settingsToggles) {
       const toggle = document.getElementById(key);
-      const saved = localStorage.getItem(key) === 'true';
+      const saved = safeStorage.getItem(key) === 'true';
       toggle.checked = saved;
       if (applyOnInit && onChange) onChange(this, saved);
 
       toggle.addEventListener('change', () => {
-        localStorage.setItem(key, toggle.checked);
+        safeStorage.setItem(key, toggle.checked);
         if (onChange) onChange(this, toggle.checked);
       });
     }
@@ -230,10 +229,10 @@ export function applyInput(GameClass) {
     // migrated to "both" the first time they load this version.
     const PLACEMENT_KEY = 'setting-controls-placement';
     const PLACEMENTS = ['top', 'both', 'floating'];
-    let placement = localStorage.getItem(PLACEMENT_KEY);
+    let placement = safeStorage.getItem(PLACEMENT_KEY);
     if (!PLACEMENTS.includes(placement)) {
-      placement = localStorage.getItem('setting-buttons-on-bottom') === 'true' ? 'both' : 'top';
-      localStorage.setItem(PLACEMENT_KEY, placement);
+      placement = safeStorage.getItem('setting-buttons-on-bottom') === 'true' ? 'both' : 'top';
+      safeStorage.setItem(PLACEMENT_KEY, placement);
     }
     const placementButtons = [...document.querySelectorAll(`#${PLACEMENT_KEY} button`)];
     const setPlacementSelection = (value) => {
@@ -243,7 +242,7 @@ export function applyInput(GameClass) {
     this._applyControlsPlacement(placement);
     placementButtons.forEach(btn => {
       btn.addEventListener('click', () => {
-        localStorage.setItem(PLACEMENT_KEY, btn.dataset.value);
+        safeStorage.setItem(PLACEMENT_KEY, btn.dataset.value);
         setPlacementSelection(btn.dataset.value);
         this._applyControlsPlacement(btn.dataset.value);
       });
@@ -262,10 +261,10 @@ export function applyInput(GameClass) {
     const setCellSizeSelection = (value) => {
       cellSizeButtons.forEach(btn => btn.setAttribute('aria-checked', String(btn.dataset.value === value)));
     };
-    setCellSizeSelection(localStorage.getItem(CELL_SIZE_KEY) || 'large');
+    setCellSizeSelection(safeStorage.getItem(CELL_SIZE_KEY) || 'large');
     cellSizeButtons.forEach(btn => {
       btn.addEventListener('click', () => {
-        localStorage.setItem(CELL_SIZE_KEY, btn.dataset.value);
+        safeStorage.setItem(CELL_SIZE_KEY, btn.dataset.value);
         setCellSizeSelection(btn.dataset.value);
         this._recomputeBoardLayout();
       });
@@ -320,8 +319,10 @@ export function applyInput(GameClass) {
           this.showToast('Could not enable aggressive caching.', 'error', 3000);
         });
     } else {
+      // Only this app's own worker -- see the same teardown in index.html.
+      const ownScope = new URL('./', location.href).href;
       navigator.serviceWorker.getRegistrations().then((regs) => {
-        regs.forEach((reg) => reg.unregister());
+        regs.filter((reg) => reg.scope === ownScope).forEach((reg) => reg.unregister());
       });
       if ('caches' in window) {
         caches.keys().then((keys) => {
@@ -360,6 +361,8 @@ export function applyInput(GameClass) {
     window.addEventListener('keydown', (e) => this._handleKeydown(e), true);
 
     window.addEventListener('pointerup', (e) => {
+      // Another finger lifting mid-drag is none of this drag's business.
+      if (this.isDragging && e.pointerId !== this.activePointerId) return;
       if (this.isDragging) {
         this._commitDrag();
         this.isDragging = false;
@@ -383,7 +386,9 @@ export function applyInput(GameClass) {
 
     // Abort any in-progress drag when the pointer is cancelled by the browser
     // (e.g. an incoming call or system gesture interrupts the touch stream).
-    window.addEventListener('pointercancel', () => this._abortDrag());
+    window.addEventListener('pointercancel', (e) => {
+      if (e.pointerId === this.activePointerId) this._abortDrag();
+    });
 
     // Abort any in-progress drag when the user app-switches away. The page
     // becomes hidden before the pointer stream ends, so pointerup never fires.
@@ -458,6 +463,8 @@ export function applyInput(GameClass) {
       this.setLoading(true);
       try {
         await this.loadCategory(catId, e.detail?.targetPuz ?? 1);
+        // Shown after the load so it isn't replaced by the load's own toast.
+        if (e.detail?.notice) this.showToast(e.detail.notice, 'error', 4000);
       } catch (err) {
         this.showToast("Could not load category", "error");
         console.error(err);
@@ -516,8 +523,13 @@ export function applyInput(GameClass) {
       this.commitPuzzleSelection();
     };
 
-    prevBtn.onpointerdown = (e) => { e.preventDefault(); this.stepPuzzle(-1); };
-    nextBtn.onpointerdown = (e) => { e.preventDefault(); this.stepPuzzle(1); };
+    // Act on `click`, which keyboards and screen readers produce too. The
+    // pointerdown default is still prevented so that tapping an arrow doesn't
+    // take focus from the puzzle number box.
+    for (const [btn, delta] of [[prevBtn, -1], [nextBtn, 1]]) {
+      btn.onpointerdown = (e) => e.preventDefault();
+      btn.onclick = () => this.stepPuzzle(delta);
+    }
 
     // iOS's number pad has no Enter key, so a typed number needs another
     // way to be committed: while there's an uncommitted draft, a "Go"

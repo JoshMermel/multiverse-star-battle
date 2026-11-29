@@ -212,6 +212,9 @@
    on the actual viewport, never on this page's own content height. */
 html {
   scrollbar-gutter: stable;
+  /* Pinch zoom stays; double-tap zoom goes, so quick taps on the controls
+     don't zoom the page. */
+  touch-action: manipulation;
 }
 
 body {
@@ -384,7 +387,8 @@ input[type="number"]::-webkit-inner-spin-button {
   display: grid;
   position: relative; /* anchors .tile-outline's absolute positioning */
   user-select: none;
-  touch-action: none; /* Prevents scrolling while drawing */
+  /* One finger draws instead of scrolling; two fingers zoom and pan. */
+  touch-action: pinch-zoom;
 }
 
 .cell {
@@ -1032,23 +1036,16 @@ body.show-bottom-controls .bottom-controls { display: flex; }
     ), 65px);
   }
 
-  /* Contain horizontal overflow inside the wrapper, not the page body.
-     padding-inline-end gives a right gutter (Chrome includes trailing
-     padding in scroll width). Left gutter goes on the first child —
-     Chrome drops padding-inline-start from scroll width, making it
-     unreachable. padding-block-end extends the touch target below the
-     board so swipe-to-scroll works there too. */
+  /* A board too wide for the phone widens the page, so pinching out shows
+     all of it and two fingers pan it, wherever they land. (A scrolling box
+     here couldn't be moved from the board, where one finger draws and two
+     move only the page.) The margins are the gutters beside such a board;
+     padding-block-end leaves room below it to swipe with one finger. */
   #boards-wrapper {
-    overflow-x: auto;
-    overflow-y: visible;
-    padding-inline-end: 16px;
     padding-block-end: 32px;
-    box-sizing: border-box;
-    scrollbar-width: thin;
-    scrollbar-color: var(--border-strong) transparent;
   }
-  #boards-wrapper > .board-container:first-child {
-    margin-inline-start: 16px;
+  #boards-wrapper > .board-container {
+    margin-inline: 16px;
   }
 
   .menu-container {
@@ -1793,6 +1790,10 @@ body.tab-mode .board-container.tab-visible {
 }
 .settings-input { width: 100%; box-sizing: border-box; }
 .settings-select { flex-shrink: 0; cursor: pointer; }
+/* iOS Safari zooms the page when a field with text under 16px is focused. */
+@media (pointer: coarse) {
+  .settings-input, .settings-select { font-size: 16px; }
+}
 .print-error { color: #d9534f; font-size: 0.82rem; }
 .print-error[hidden] { display: none; }
 .print-summary { margin: 12px 0 4px; font-size: 0.85rem; color: var(--text-secondary); min-height: 1.3em; }

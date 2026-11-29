@@ -1,4 +1,7 @@
 import { makeMark } from './constants.js';
+import { safeStorage, readStoredJson } from './safe-storage.js';
+
+const isPlainObject = v => !!v && typeof v === 'object' && !Array.isArray(v);
 
 // Firebase configuration.
 const firebaseConfig = {
@@ -35,18 +38,15 @@ class StorageManager {
     this.user = null;
     this.onAuthChangeCallback = null;
     this.onCloudDataLoadedCallback = null;
-    this._solvedCache = JSON.parse(localStorage.getItem('sb_solved') || '[]');
+    this._solvedCache = readStoredJson('sb_solved', Array.isArray, []);
     // Solve times and in-progress elapsed times are local-only: unlike
     // _solvedCache, they are never pushed to or pulled from Firestore.
-    this._solveTimesCache = JSON.parse(localStorage.getItem('sb_solve_times') || '{}');
-    this._elapsedTimesCache = JSON.parse(localStorage.getItem('sb_elapsed_times') || '{}');
+    this._solveTimesCache = readStoredJson('sb_solve_times', isPlainObject, {});
+    this._elapsedTimesCache = readStoredJson('sb_elapsed_times', isPlainObject, {});
 
     // Clean up obsolete uncompressed save data.
-    for (let i = localStorage.length - 1; i >= 0; i--) {
-      const key = localStorage.key(i);
-      if (key && key.startsWith('sb_state_') && !key.startsWith('sb_v2_state_')) {
-        localStorage.removeItem(key);
-      }
+    for (const key of safeStorage.keys()) {
+      if (key.startsWith('sb_state_')) safeStorage.removeItem(key);
     }
 
     if (auth) {
@@ -118,12 +118,12 @@ class StorageManager {
   }
 
   getPuzzleState(puzzleId) {
-    const state = localStorage.getItem(`sb_v2_state_${puzzleId}`);
+    const state = safeStorage.getItem(`sb_v2_state_${puzzleId}`);
     return state ? this._deserializeState(state) : null;
   }
 
   savePuzzleState(puzzleId, stateArray) {
-    localStorage.setItem(`sb_v2_state_${puzzleId}`, this._serializeState(stateArray));
+    safeStorage.setItem(`sb_v2_state_${puzzleId}`, this._serializeState(stateArray));
   }
 
   // --- Dot provenance (local-only; never synced to the cloud) ---
@@ -142,7 +142,7 @@ class StorageManager {
   // (every game saved before this existed) gets.
   getAutoDots(puzzleId, stateArray) {
     try {
-      const raw = localStorage.getItem(`sb_dr_${puzzleId}`);
+      const raw = safeStorage.getItem(`sb_dr_${puzzleId}`);
       if (!raw) return null;
       const rec = JSON.parse(raw);
       if (rec?.v !== 1 || rec.s !== this._serializeState(stateArray) || !Array.isArray(rec.a)) return null;
@@ -155,15 +155,10 @@ class StorageManager {
   saveAutoDots(puzzleId, stateArray, autoDots) {
     const key = `sb_dr_${puzzleId}`;
     if (!stateArray || autoDots.length === 0) {
-      localStorage.removeItem(key);
+      safeStorage.removeItem(key);
       return;
     }
-    try {
-      localStorage.setItem(key, JSON.stringify({ v: 1, s: this._serializeState(stateArray), a: autoDots }));
-    } catch (err) {
-      // Not essential (worst case every dot counts as the player's own after a reload), so a full quota must not break saving the board.
-      localStorage.removeItem(key);
-    }
+    safeStorage.setItem(key, JSON.stringify({ v: 1, s: this._serializeState(stateArray), a: autoDots }));
   }
 
   // --- Cell colors (local-only; never synced to the cloud) ---
@@ -175,7 +170,7 @@ class StorageManager {
   // digits per cell with the texture as color + 10 * texture, texture 0 being
   // the plain color.
   getHighlights(puzzleId, length) {
-    const str = localStorage.getItem(`sb_hl_${puzzleId}`);
+    const str = safeStorage.getItem(`sb_hl_${puzzleId}`);
     if (!str) return null;
     if (str.startsWith('2:')) {
       if (str.length !== 2 + 2 * length) return null;
@@ -201,14 +196,14 @@ class StorageManager {
 
   saveHighlights(puzzleId, highlights) {
     const body = highlights.map(h => (h == null ? '--' : String(h).padStart(2, '0'))).join('');
-    if (/^(--)*$/.test(body)) localStorage.removeItem(`sb_hl_${puzzleId}`);
-    else localStorage.setItem(`sb_hl_${puzzleId}`, `2:${body}`);
+    if (/^(--)*$/.test(body)) safeStorage.removeItem(`sb_hl_${puzzleId}`);
+    else safeStorage.setItem(`sb_hl_${puzzleId}`, `2:${body}`);
   }
 
   markPuzzleSolved(puzzleId) {
     if (!this._solvedCache.includes(puzzleId)) {
       this._solvedCache.push(puzzleId);
-      localStorage.setItem('sb_solved', JSON.stringify(this._solvedCache));
+      safeStorage.setItem('sb_solved', JSON.stringify(this._solvedCache));
       
       // Push the solved delta to Firestore.
       if (this.user) {
@@ -235,7 +230,7 @@ class StorageManager {
     const existing = this._solveTimesCache[puzzleId];
     if (typeof existing === 'number' && existing > 0 && existing <= seconds) return;
     this._solveTimesCache[puzzleId] = seconds;
-    localStorage.setItem('sb_solve_times', JSON.stringify(this._solveTimesCache));
+    safeStorage.setItem('sb_solve_times', JSON.stringify(this._solveTimesCache));
   }
 
   // --- In-progress Timer (local-only; never synced to the cloud) ---
@@ -249,14 +244,14 @@ class StorageManager {
   // Persist the current in-progress elapsed time for an unsolved puzzle.
   saveElapsedTime(puzzleId, seconds) {
     this._elapsedTimesCache[puzzleId] = seconds;
-    localStorage.setItem('sb_elapsed_times', JSON.stringify(this._elapsedTimesCache));
+    safeStorage.setItem('sb_elapsed_times', JSON.stringify(this._elapsedTimesCache));
   }
 
   // Clear a puzzle's in-progress elapsed time (e.g. once it's been solved).
   clearElapsedTime(puzzleId) {
     if (puzzleId in this._elapsedTimesCache) {
       delete this._elapsedTimesCache[puzzleId];
-      localStorage.setItem('sb_elapsed_times', JSON.stringify(this._elapsedTimesCache));
+      safeStorage.setItem('sb_elapsed_times', JSON.stringify(this._elapsedTimesCache));
     }
   }
 
@@ -264,15 +259,13 @@ class StorageManager {
     this._solvedCache = [];
     this._solveTimesCache = {};
     this._elapsedTimesCache = {};
-    const keysToDelete = [];
-    for (let i = 0; i < localStorage.length; i++) {
-      const key = localStorage.key(i);
-      if (key === 'sb_solved' || key === 'sb_solve_times' || key === 'sb_elapsed_times' ||
+    for (const key of safeStorage.keys()) {
+      // The prefix tests also catch the `_corrupt` copies readStoredJson keeps.
+      if (key.startsWith('sb_solved') || key.startsWith('sb_solve_times') || key.startsWith('sb_elapsed_times') ||
         key.startsWith('sb_v2_state_') || key.startsWith('sb_hl_') || key.startsWith('sb_dr_')) {
-        keysToDelete.push(key);
+        safeStorage.removeItem(key);
       }
     }
-    keysToDelete.forEach(k => localStorage.removeItem(k));
     // Awaited so callers can be sure the cloud copy is actually cleared
     // before anything else (e.g. a fresh sign-in) might re-merge stale data.
     await this._syncToCloud(true);
@@ -292,12 +285,15 @@ class StorageManager {
         // Merge solved puzzle history.
         const cloudSolved = data.solved || [];
         const mergedSolved = [...new Set([...this._solvedCache, ...cloudSolved])];
-        
+
+        // The two directions are independent: the cloud can have solves we
+        // lack, and we can have solves it lacks (made while signed out, or
+        // before an offline write reached it).
         if (this._solvedCache.length !== mergedSolved.length) {
           this._solvedCache = mergedSolved;
-          localStorage.setItem('sb_solved', JSON.stringify(this._solvedCache));
-          needsSync = true;
+          safeStorage.setItem('sb_solved', JSON.stringify(this._solvedCache));
         }
+        needsSync = mergedSolved.length > new Set(cloudSolved).size;
       } else if (this._solvedCache.length > 0) {
         // Initialize cloud document with local cache if missing.
         needsSync = true;

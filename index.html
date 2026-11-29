@@ -2,7 +2,17 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <script>
+    // Puzzle IDs come from crypto.subtle, which browsers only provide on
+    // secure pages, so the game can't run over plain http: send public
+    // addresses on to https. localhost already counts as secure, and IP or
+    // local-network addresses are left alone since they rarely have https.
+    if (location.protocol === 'http:' && !window.isSecureContext && location.hostname.includes('.')
+        && !/^[\d.]+$|\.(local|localhost|test|lan|internal|home\.arpa)$/.test(location.hostname)) {
+      location.replace('https:' + location.href.slice('http:'.length));
+    }
+  </script>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Multiverse Star Battle</title>
   <meta name="description" content="Star Battle puzzles played on two boards at once. Every star placement counts on both boards, so you solve them together. Hundreds of puzzles, from beginner to expert, with built-in hints.">
   <link rel="canonical" href="https://joshmermelstein.com/multiverse-star-battle/">
@@ -462,11 +472,17 @@
     // all, AND shows up correctly toggled next time Settings is opened.
     const AGGRESSIVE_CACHING_KEY = 'setting-aggressive-caching';
     const swParam = new URLSearchParams(location.search).get('sw');
-    if (swParam === 'on') localStorage.setItem(AGGRESSIVE_CACHING_KEY, 'true');
-    if (swParam === 'off') localStorage.setItem(AGGRESSIVE_CACHING_KEY, 'false');
+    let aggressiveCaching = false;
+    try {
+      if (swParam === 'on') localStorage.setItem(AGGRESSIVE_CACHING_KEY, 'true');
+      if (swParam === 'off') localStorage.setItem(AGGRESSIVE_CACHING_KEY, 'false');
+      aggressiveCaching = localStorage.getItem(AGGRESSIVE_CACHING_KEY) === 'true';
+    } catch (err) {
+      // Storage blocked: treat the setting as off.
+    }
 
     if ('serviceWorker' in navigator) {
-      if (localStorage.getItem(AGGRESSIVE_CACHING_KEY) === 'true') {
+      if (aggressiveCaching) {
         window.addEventListener('load', () => {
           navigator.serviceWorker.register('sw.js').catch((err) => {
             console.warn('Service worker registration failed:', err);
@@ -475,8 +491,11 @@
       } else {
         // Off — the default for anyone who's never touched the setting,
         // and the state for anyone who's explicitly opted back out.
+        // Only this app's own worker: getRegistrations() also lists those
+        // of every other app on the domain.
+        const ownScope = new URL('./', location.href).href;
         navigator.serviceWorker.getRegistrations().then((regs) => {
-          regs.forEach((reg) => reg.unregister());
+          regs.filter((reg) => reg.scope === ownScope).forEach((reg) => reg.unregister());
         });
         caches.keys().then((keys) => {
           keys.filter((k) => k.startsWith('msb-')).forEach((k) => caches.delete(k));

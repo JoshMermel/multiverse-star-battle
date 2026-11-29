@@ -17,6 +17,7 @@
 // the mixin below wires them to the page.
 
 import { HIGHLIGHT_COLORS, HIGHLIGHT_TEXTURES } from './constants.js';
+import { safeStorage } from './safe-storage.js';
 
 export const KEYBINDINGS_STORAGE_KEY = 'setting-keybindings';
 
@@ -153,7 +154,7 @@ export function applyKeybindings(GameClass) {
     const el = document.activeElement;
     if (el && (el.tagName === 'INPUT' || el.tagName === 'SELECT' || el.tagName === 'TEXTAREA' || el.isContentEditable)) return;
 
-    const effective = effectiveBindings(loadStoredBindings(localStorage));
+    const effective = effectiveBindings(loadStoredBindings(safeStorage));
     const action = findKeyAction(effective, e);
     if (!action) return;
     e.preventDefault();
@@ -192,8 +193,8 @@ export function applyKeybindings(GameClass) {
     const status = document.getElementById('keys-status');
 
     const say = (text) => { status.textContent = text; };
-    const stored = () => loadStoredBindings(localStorage);
-    const save = (next) => { saveStoredBindings(localStorage, next); render(); };
+    const stored = () => loadStoredBindings(safeStorage);
+    const save = (next) => { saveStoredBindings(safeStorage, next); render(); };
 
     const cancelCapture = () => {
       if (!this._keyCapture) return;

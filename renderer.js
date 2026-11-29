@@ -1,5 +1,7 @@
 // Mixin for rendering logic (game state to DOM updates).
 
+import { safeStorage } from './safe-storage.js';
+
 export function applyRenderer(GameClass) {
   const p = GameClass.prototype;
 
@@ -9,6 +11,9 @@ export function applyRenderer(GameClass) {
   // MAX_CELL below: one crisp source per file beats a cross-file import
   // for a value this small and this rarely touched).
   const DESKTOP_BREAKPOINT = 900;
+  // A media query ignores pinch zoom, as the stylesheet does;
+  // window.innerWidth doesn't on every browser.
+  const isDesktopWidth = () => window.matchMedia(`(min-width: ${DESKTOP_BREAKPOINT}px)`).matches;
 
   // "Board size" setting (index.html's #setting-cell-size segmented
   // control) -- a 2-way choice between "Large" (this app's original,
@@ -37,7 +42,7 @@ export function applyRenderer(GameClass) {
   // board's bottom row by ~15-20px, which was judged an acceptable trade
   // for a visibly bigger board the rest of the time.
   const COMPACT_TOAST_RESERVE = 140;
-  const isCompactCellSize = () => localStorage.getItem('setting-cell-size') === 'compact';
+  const isCompactCellSize = () => safeStorage.getItem('setting-cell-size') === 'compact';
 
   // --- Cell index cache ---
   //
@@ -82,7 +87,7 @@ export function applyRenderer(GameClass) {
     const grid = this._buildGrid(this.voidCells ?? new Set());
     const svg = this._buildRegionSvg(regionMap);
 
-    const axisLabelsOn = localStorage.getItem('setting-axis-labels') === 'true';
+    const axisLabelsOn = safeStorage.getItem('setting-axis-labels') === 'true';
     if (axisLabelsOn) {
       wrapper.classList.add('grid-wrapper--labeled');
 
@@ -176,15 +181,24 @@ export function applyRenderer(GameClass) {
       const cell = e.target.closest('.cell');
       if (!cell) return;
       e.preventDefault();
-      cell.setPointerCapture(e.pointerId);
       const idx = parseInt(cell.dataset.index);
+      if (this.voidCells?.has(idx)) return;
+      // A second finger can't take over a stroke already spanning several
+      // cells, which would silently throw the stroke away. (A primary pointer
+      // means no other of its kind is down, so the old stroke is stale.) If
+      // the two fingers turn into a pinch, the browser cancels the stroke.
+      if (this.isDragging && !e.isPrimary && this.draggedIndices.length > 1) return;
+      cell.setPointerCapture(e.pointerId);
+      // Otherwise the newest pointer owns the drag; events from any other (a
+      // finger resting on one cell) are ignored until it ends.
+      this.activePointerId = e.pointerId;
       this.lastDraggedIndex = idx;
       this.handleStart(idx, e.button === 2);
     };
 
     grid.onpointerover = (e) => {
       const cell = e.target.closest('.cell');
-      if (!cell || !this.isDragging) return;
+      if (!cell || !this.isDragging || e.pointerId !== this.activePointerId) return;
       const idx = parseInt(cell.dataset.index);
       if (idx !== this.lastDraggedIndex) {
         this.lastDraggedIndex = idx;
@@ -193,7 +207,7 @@ export function applyRenderer(GameClass) {
     };
 
     grid.onpointermove = (e) => {
-      if (!this.isDragging) return;
+      if (!this.isDragging || e.pointerId !== this.activePointerId) return;
       // Fall back to elementFromPoint for touch drag support.
       const cell = document.elementFromPoint(e.clientX, e.clientY)?.closest('.cell');
       if (cell) {
@@ -398,7 +412,7 @@ export function applyRenderer(GameClass) {
   // hides them all the same way without touching them; painting a mark
   // shows them again (script.js's _setHighlights).
   p._highlightsEnabled = function () {
-    return localStorage.getItem('setting-highlights') === 'true';
+    return safeStorage.getItem('setting-highlights') === 'true';
   };
 
   p._renderHighlights = function () {
@@ -532,7 +546,7 @@ export function applyRenderer(GameClass) {
   // bottom twin only when the bottom control bar is showing too. Reads the
   // placement off the body class that _applyControlsPlacement maintains.
   p._syncPaletteVisibility = function () {
-    const on = localStorage.getItem('setting-highlights') === 'true';
+    const on = safeStorage.getItem('setting-highlights') === 'true';
     const top = document.getElementById('highlight-palette');
     const bottom = document.getElementById('highlight-palette-bottom');
     if (top) top.hidden = !on;
@@ -559,7 +573,7 @@ export function applyRenderer(GameClass) {
       cell.classList.toggle('cell-hover-sync', on);
     });
 
-    if (localStorage.getItem('setting-row-col-highlight') !== 'true') return;
+    if (safeStorage.getItem('setting-row-col-highlight') !== 'true') return;
     const n = this.n;
     const row = Math.floor(idx / n);
     const col = idx % n;
@@ -1033,7 +1047,7 @@ export function applyRenderer(GameClass) {
     if (!wrapper || !this.n || !this.regions) return;
 
     const root = document.documentElement;
-    if (window.innerWidth < DESKTOP_BREAKPOINT) { // matches style.css's min-width:900px
+    if (!isDesktopWidth()) {
       // Hand sizing back to the stacked-layout CSS formulas.
       root.style.removeProperty('--cell-size');
       root.style.removeProperty('--boards-per-row');
@@ -1072,7 +1086,9 @@ export function applyRenderer(GameClass) {
     // and so a taller availableHeight, sizing boards bigger than the
     // viewport could actually fit and pushing the controls off-screen).
     const wrapperDocTop = wrapper.getBoundingClientRect().top + window.scrollY;
-    const availableHeight = window.innerHeight - wrapperDocTop - bottomReserve;
+    // clientHeight, not window.innerHeight: iOS Safari shrinks the latter
+    // while pinch-zoomed, which would shrink the boards under the player.
+    const availableHeight = root.clientHeight - wrapperDocTop - bottomReserve;
 
     // Same (grid-n + 1) convention as the CSS formulas: always reserve the
     // row-label column's width/height, whether or not the "Axis labels"
@@ -1131,7 +1147,7 @@ export function applyRenderer(GameClass) {
   // while the settings modal happens to be open.
   p._updateCellSizeSettingVisibility = function () {
     const row = document.getElementById('setting-cell-size-row');
-    if (row) row.hidden = window.innerWidth < DESKTOP_BREAKPOINT;
+    if (row) row.hidden = !isDesktopWidth();
   };
 
   p._showBoard = function (boardNum) {

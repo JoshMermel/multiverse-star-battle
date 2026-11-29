@@ -31,6 +31,7 @@ you'll arrive at the only unique solution.
 ├── history.js              # Undo/redo management
 ├── rules.js                # Game logic, win/error detection
 ├── storage.js              # Saving and loading to local/remote storage
+├── safe-storage.js         # localStorage wrapper that never throws
 ├── constants.js            # Shared constants
 ├── geometry.js             # Shared cell/board geometry helpers
 ├── sw.js                   # Service worker (offline caching)

@@ -163,6 +163,20 @@ export function applyHistory(GameClass) {
     this.updateSolvedUI();
   };
 
+  // The cloud only supplies the solved list, which can arrive at any moment,
+  // including mid-solve. Reloading the board throws away undo history, so only
+  // do it if what a load would show actually differs from what's on screen.
+  p.refreshAfterCloudSync = function () {
+    if (!this.state) return; // no puzzle yet; its load will read the new list
+    const saved = storageManager.getPuzzleState(this.currentPuzzleUniqueId);
+    const boardChanged = saved
+      ? saved.length === this.state.length && saved.some((cell, i) => cell !== this.state[i])
+      // Nothing saved here, but now known to be solved on another device.
+      : storageManager.getSolvedList().includes(this.currentPuzzleUniqueId) && !this.isSolved();
+    if (boardChanged) this.loadProgress({ suppressWinToast: true });
+    else this.updateSolvedUI();
+  };
+
   p.doReset = function () {
     this.hideToast();
     this._resetHistoryTo(new Array(this.n * this.n).fill(CELL.NONE));

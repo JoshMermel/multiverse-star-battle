@@ -9,8 +9,12 @@
     // Applied before paint, same key script.js/input.js uses for the game
     // itself -- keeps this standalone page's theme in sync with the
     // player's chosen setting without pulling in the whole game engine.
-    if (localStorage.getItem('setting-dark-mode') === 'true') {
-      document.documentElement.setAttribute('data-theme', 'dark');
+    try {
+      if (localStorage.getItem('setting-dark-mode') === 'true') {
+        document.documentElement.setAttribute('data-theme', 'dark');
+      }
+    } catch (err) {
+      // Storage blocked: stay with the light theme.
     }
   </script>
   <style>
@@ -106,7 +110,9 @@
   <div id="doc-error">Couldn't load that document. <a href="how_to_solve.md">Try the raw file</a> instead.</div>
   <div id="doc-content"></div>
 
-  <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
+  <!-- Pinned: update the version and the hash together. -->
+  <script src="https://cdn.jsdelivr.net/npm/marked@15.0.12/marked.min.js"
+          integrity="sha256-Pn59f+s+XVjLbIBPaKtcJMx+XrYnD9bly7kSRzkhfQw=" crossorigin="anonymous"></script>
   <script>
     (function () {
       const ALLOWED_FILES = ['how_to_solve.md', 'how_to_solve2.md', 'how_to_solve_regionless.md', 'how_to_solve2_regionless.md'];
