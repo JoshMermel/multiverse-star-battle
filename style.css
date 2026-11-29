@@ -665,7 +665,7 @@ input[type="number"]::-webkit-inner-spin-button {
 
 /* "Tiles" rule family (multi-star-rules-experiment): a colored box
    outlining the 2x2 area a "tile" hint is talking about -- see
-   solver-rules-multi.js's Tiles section and applyHintUI's
+   solver-rules-multi-tiles.js's Tiles section and applyHintUI's
    _applyTileOutlines. Positioned with `position: absolute` (top/left set
    inline by JS, in cell-size units) rather than as a grid item -- an
    item placed into .star-battle-grid via an explicit grid-row/

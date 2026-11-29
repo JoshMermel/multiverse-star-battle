@@ -755,7 +755,7 @@ export function applySingleStarRules(PuzzleSolver) {
 
   // --- Tiles for 1★ (Hard) ---
   //
-  // The multi-star "Tiles" family (solver-rules-multi.js's _confirmedTiles:
+  // The multi-star "Tiles" family (solver-rules-multi-tiles.js's _confirmedTiles:
   // a row-pair or column-pair whose empty cells can be exactly partitioned
   // into 2x2 boxes, one star guaranteed per box) is already starsPerGroup-
   // agnostic -- _confirmedTilesImpl's quota is this.starsPerGroup, so it
@@ -1016,7 +1016,7 @@ export function applySingleStarRules(PuzzleSolver) {
       // (Hard, 4-5), easiest end of Expert.
       { key: 'longRegionsSync',          fn: () => this.hintLongRegionsSync() },
       // Tiles rule 4 (shared with 2★+ -- see the section comment above
-      // hintTilePairQuotaFill in solver-rules-multi.js).
+      // hintTilePairQuotaFill in solver-rules-multi-tiles.js).
       { key: 'tilePairQuotaFill',        fn: () => this.hintTilePairQuotaFill() },
       { key: 'disjointUnitRegionSync3',  fn: () => this.hintDisjointUnitRegionSync(3) },
       // Cross-board pin, 2-region case -- opens Expert, ahead of the

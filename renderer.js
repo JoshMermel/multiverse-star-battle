@@ -703,7 +703,7 @@ export function applyRenderer(GameClass) {
 
   // Draws one colored, inset-bordered overlay box per { topLeftIdx, color }
   // entry, spanning the 2x2 area starting at that cell -- see the "Tiles"
-  // rule family in solver-rules-multi.js. One overlay per board (tiles
+  // rule family in solver-rules-multi-tiles.js. One overlay per board (tiles
   // are board-agnostic: the same row/column-based box applies to every
   // board's grid at once).
   //

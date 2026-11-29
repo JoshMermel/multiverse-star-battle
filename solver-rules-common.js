@@ -543,7 +543,7 @@ export function applyCommonSolverRules(PuzzleSolver) {
 
   // Tile-shaped versions of the two rules above, tried first at the same tier
   // (same relationship as hintRegionTileStar/Dots to unitPlacementForced, see
-  // "Region tiles on their own" in solver-rules-multi.js): the pair's union
+  // "Region tiles on their own" in solver-rules-multi-tiles.js): the pair's union
   // needs K = need stars, so if its empty cells split into K cliques (tiles),
   // each holds exactly one star. A one-cell tile is a star; a cell touching
   // every cell of a 2-3 cell tile is a dot. At most one hint per pair.

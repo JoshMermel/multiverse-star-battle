@@ -39,7 +39,10 @@ you'll arrive at the only unique solution.
 ├── solver-core.js          # PuzzleSolver: precompute, getHint() dispatch, symmetry detection
 ├── solver-rules-common.js  # Hint rules shared by 1★ and 2★+ puzzles
 ├── solver-rules-single.js  # 1★-only hint rules
-├── solver-rules-multi.js   # 2★+ hint rules (generalized to any stars-per-unit)
+├── solver-rules-multi.js   # 2★+ hint rules (generalized to any stars-per-unit): rule list, symmetry, lookahead
+├── solver-rules-multi-lines.js  #   region/line completion, quota fill and partition rules
+├── solver-rules-multi-sync.js   #   row/column <-> region sync rules
+├── solver-rules-multi-tiles.js  #   2x2 tile rules
 ├── tools/
 │   ├── gen_puzzles.py   # Main for puzzle generation and scoring
 │   ├── scorer/           # Scoring engine (package; see tools/README.md)
@@ -212,9 +215,9 @@ supporting scripts) is in [`tools/books/README.md`](tools/books/README.md); open
 `PuzzleSolver` is a js implementation of the scorer which reads the game's live
 state. `solver.js` is a thin barrel file that assembles `PuzzleSolver` from
 `solver-core.js` (precompute, symmetry detection, the `getHint()` dispatcher)
-plus three rule-mixin files (`solver-rules-common.js`,
+plus the rule-mixin files (`solver-rules-common.js`,
 `solver-rules-single.js` for 1★-only rules, `solver-rules-multi.js` for
-2★+ rules). When the user clicks **Hint**, `getHint()` runs through a
+2★+ rules, which pulls in its `-lines`, `-sync` and `-tiles` files). When the user clicks **Hint**, `getHint()` runs through a
 prioritised rule list for the puzzle's star count — the same logical
 hierarchy as the Python scorer — and returns the first applicable hint.
 
