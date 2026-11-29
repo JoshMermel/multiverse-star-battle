@@ -3,6 +3,7 @@
 import { CELL } from './constants.js';
 import { safeStorage } from './safe-storage.js';
 import { parseChangelog, unseenSections, renderMarkdown } from './changelog.js';
+import { setupOfflineDownload } from './offline.js';
 
 export function applyInput(GameClass) {
   const p = GameClass.prototype;
@@ -296,6 +297,8 @@ export function applyInput(GameClass) {
       });
     });
     this._updateCellSizeSettingVisibility();
+    // After the toggles above, so the caching toggle's own handler runs first.
+    setupOfflineDownload();
 
     // --- Clear Saves ---
     const clearSavesBtn = document.getElementById('clear-saves-btn');
@@ -339,7 +342,7 @@ export function applyInput(GameClass) {
 
     if (enabled) {
       navigator.serviceWorker.register('sw.js')
-        .then(() => this.showToast('Aggressive caching on — the app and puzzles will be cached for offline play.', 'info', 3500))
+        .then(() => this.showToast('Aggressive caching on — the app, and books you open, will be saved for offline play.', 'info', 3500))
         .catch((err) => {
           console.warn('Service worker registration failed:', err);
           this.showToast('Could not enable aggressive caching.', 'error', 3000);

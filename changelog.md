@@ -15,6 +15,16 @@
     comment, the title) is ignored.
 -->
 
+## 2026-11-29 — Offline play and pinch zoom
+
+- **Download for offline play**: a new button in Settings saves every book and guide on your device (about 60 MB), so the whole game works without a connection. Handy before a flight.
+- **Pinch zoom**: pinch to zoom the page, including on the boards. One finger still draws, and two fingers move around a large board.
+- **Shared browsers**: signing in with a different account now asks whether to use that account's progress or merge in what's already there.
+- **Clear saves** now clears your other signed-in devices too, the next time each one syncs.
+- Undo history is now kept for the last few puzzles when you switch between them.
+- A few bonus puzzles were removed from the ends of 13x13 Expert, 13x13 Square Free and 8x8 Symmetric Twin.
+- Fixes: Hint no longer runs out of memory on the largest puzzles, solves made while signed out are now backed up, and offline play is much more reliable.
+
 ## 2026-11-03 — Keyboard shortcuts
 
 - **Customizable keyboard shortcuts**: Settings → Keyboard shortcuts lets you bind any key (Esc and Ctrl/Alt/Cmd combos included) to undo, redo, reset, hint, "Correct so far?", each cell color and texture, Dots & stars, and Hide marks. Previous/next puzzle keep the ← and → arrows by default but can be rebound too.

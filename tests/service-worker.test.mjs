@@ -8,8 +8,9 @@ const REPO = new URL('../', import.meta.url);
 const SOURCE = fs.readFileSync(new URL('sw.js', REPO), 'utf8');
 const ROOT = 'https://example.test/app/';
 const SDK = 'https://www.gstatic.com/firebasejs/10.8.0/firebase-app-compat.js';
+const MARKED = fs.readFileSync(new URL('doc.html', REPO), 'utf8').match(/src="(https:\/\/cdn\.jsdelivr[^"]+)"/)[1];
 
-const response = (body) => ({ ok: true, body, clone() { return response(body); } });
+const response = (body) => ({ ok: true, body, text: async () => body, clone() { return response(body); } });
 
 // A worker whose network serves `network`: absolute URL -> body. Anything else, or everything when `offline` is set, fails.
 function startWorker(network = {}) {
@@ -41,6 +42,19 @@ function startWorker(network = {}) {
   const context = vm.createContext({ self, caches, fetch, URL, console: { warn() {} } });
   vm.runInContext(`${SOURCE}\n;this.APP_SHELL = APP_SHELL;`, context);
   worker.shell = [...context.APP_SHELL];
+
+  // Sends a "Download for offline" message and resolves with the answer.
+  worker.ask = async (offline, paths) => {
+    let answer, done;
+    listeners.message({
+      data: { offline, paths },
+      ports: [{ postMessage: (msg) => { answer = msg; } }],
+      waitUntil: (p) => { done = p; },
+    });
+    await done;
+    // Through JSON: the worker's arrays belong to its own realm.
+    return JSON.parse(JSON.stringify(answer));
+  };
 
   worker.install = async () => {
     let done;
@@ -102,7 +116,7 @@ test('requests to other origins are left alone, apart from the listed SDK files'
   const sw = startWorker({ ...site(), 'https://firestore.googleapis.com/v1/users/x': 'cloud' });
   await sw.install();
   for (const url of ['https://firestore.googleapis.com/v1/users/x', 'https://firestore.googleapis.com/data/x',
-    'https://identitytoolkit.googleapis.com/', 'https://cdn.jsdelivr.net/npm/marked@15.0.12/marked.min.js']) {
+    'https://identitytoolkit.googleapis.com/', 'https://cdn.jsdelivr.net/npm/marked@99.0.0/marked.min.js']) {
     assert.equal((await sw.request(url)).intercepted, false, url);
   }
   sw.offline = true;
@@ -126,4 +140,72 @@ test('files outside the shell are fetched fresh, with the last copy as the offli
   sw.offline = true;
   assert.equal((await sw.request('changelog.md')).body, 'newer');
   await assert.rejects(sw.request('images/never-seen.png'));
+});
+
+// --- Download for offline play ---
+
+const BOOKS = ['data/a.csv', 'data/b.csv', ...['beginner', 'medium', 'hard', 'expert'].map((tier) => `data/daily_${tier}.csv`)];
+const GUIDE_FILES = ['how_to_solve.md', 'how_to_solve2.md', 'how_to_solve_regionless.md', 'how_to_solve2_regionless.md'];
+
+// A site with two books, and guides showing three pictures between them.
+function fullSite() {
+  const files = site();
+  const add = (path, body = path) => { files[new URL(path, ROOT).href] = body; };
+  add('data/manifest.json', JSON.stringify({ categories: [{ id: 'daily' }, { id: 'a' }, { id: 'b' }] }));
+  for (const guide of GUIDE_FILES) add(guide, '<img src="images/one.png"> ![two](images/two.png "x") ![3](./images/sub/three.png)');
+  for (const path of [...BOOKS, 'images/one.png', 'images/two.png', 'images/sub/three.png']) add(path);
+  files[MARKED] = 'marked';
+  return files;
+}
+
+test('the download list covers the shell, guides, pictures and every book', async () => {
+  const sw = startWorker(fullSite());
+  await sw.install();
+  const { result } = await sw.ask('list');
+  for (const path of [...sw.shell, MARKED, './doc.html', './changelog.md', './data/manifest.json',
+    ...GUIDE_FILES.map((f) => `./${f}`), ...BOOKS.map((f) => `./${f}`), './images/one.png', './images/two.png', './images/sub/three.png']) {
+    assert.ok(result.includes(path), path);
+  }
+  assert.ok(!result.includes('./data/daily.csv'));
+  assert.equal(new Set(result).size, result.length);
+});
+
+test('after a download, unopened books and guides work offline', async () => {
+  const sw = startWorker(fullSite());
+  await sw.install();
+  const { result: paths } = await sw.ask('list');
+  assert.ok((await sw.ask('missing', paths)).result.includes('./data/b.csv'));
+  assert.deepEqual((await sw.ask('save', paths)).result, { failed: [], full: false });
+  assert.deepEqual((await sw.ask('missing', paths)).result, []);
+
+  sw.offline = true;
+  assert.equal((await sw.request('data/b.csv')).body, 'data/b.csv');
+  assert.equal((await sw.request('images/sub/three.png')).body, 'images/sub/three.png');
+  assert.equal((await sw.request('doc.html?file=how_to_solve2.md', { mode: 'navigate' })).body, 'doc.html');
+  assert.equal((await sw.request(MARKED)).body, 'marked');
+  // The list, and so the "Ready" check, still works offline.
+  assert.deepEqual((await sw.ask('list')).result, paths);
+});
+
+test('a file that cannot be fetched is reported, not counted as saved', async () => {
+  const network = fullSite();
+  delete network[`${ROOT}data/b.csv`];
+  const sw = startWorker(network);
+  await sw.install();
+  const { result: paths } = await sw.ask('list');
+  assert.deepEqual((await sw.ask('save', paths)).result.failed, ['./data/b.csv']);
+  assert.deepEqual((await sw.ask('missing', paths)).result, ['./data/b.csv']);
+});
+
+test('downloading never replaces individual shell files', async () => {
+  const sw = startWorker(fullSite());
+  await sw.install();
+  sw.network[`${ROOT}script.js`] = 'newer';
+  await sw.ask('save', ['./script.js']);
+  sw.offline = true;
+  assert.equal((await sw.request('script.js')).body, './script.js');
+});
+
+test('the library doc.html loads is the one the worker saves', async () => {
+  assert.ok(SOURCE.includes(`'${MARKED}'`), MARKED);
 });

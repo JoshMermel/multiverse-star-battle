@@ -1557,6 +1557,8 @@ body.show-bottom-controls .bottom-controls { display: flex; }
   cursor: pointer;
 }
 .settings-row:last-child { border-bottom: none; }
+/* Its button is the only thing to click. */
+#offline-row { cursor: default; }
 
 /* For rows whose control is too wide to sit beside the text (the 3-way
    Button placement choice): the control drops below the text and its

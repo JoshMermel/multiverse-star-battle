@@ -1,7 +1,8 @@
 // Service worker for offline play.
 //
 // Three kinds of content, three different update strategies (anything on
-// another origin that isn't listed in APP_SHELL is left alone entirely):
+// another origin that isn't listed in APP_SHELL, or GUIDE_LIBRARY, is left
+// alone entirely):
 //
 //  - App shell (HTML/CSS/JS + Firebase SDK): served instantly from cache.
 //    Whenever the app is opened with a connection, the ENTIRE shell is
@@ -24,6 +25,9 @@
 //  - Everything else of ours (the How to Solve pages and their images,
 //    changelog.md): network first, so it is never stale, falling back to the
 //    last copy seen when offline.
+//
+// Books and guides are cached as they're opened. "Download for offline play"
+// (offline.js) saves the rest, through the messages handled at the bottom.
 const SHELL_CACHE_NAME = 'msb-shell-v3';
 const DATA_CACHE_NAME = 'msb-data-v1';
 
@@ -52,6 +56,7 @@ const APP_SHELL = [
   './geometry.js',
   './safe-storage.js',
   './changelog.js',
+  './offline.js',
   './print.js',
   './print-booklet.js',
   './pdf-writer.js',
@@ -59,6 +64,14 @@ const APP_SHELL = [
   'https://www.gstatic.com/firebasejs/10.8.0/firebase-auth-compat.js',
   'https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore-compat.js',
 ];
+
+// What doc.html renders the guides with. Pinned, so served from cache first; not
+// in APP_SHELL, whose refresh fails as a whole if any one file can't be fetched.
+const GUIDE_LIBRARY = 'https://cdn.jsdelivr.net/npm/marked@15.0.12/marked.min.js';
+
+// The How to Solve pages, and the daily files (which the book list leaves out).
+const GUIDES = ['./how_to_solve.md', './how_to_solve2.md', './how_to_solve_regionless.md', './how_to_solve2_regionless.md'];
+const DAILY_BOOKS = ['daily_beginner', 'daily_medium', 'daily_hard', 'daily_expert'];
 
 // The directory this worker serves, e.g. .../multiverse-star-battle/
 const ROOT = new URL('./', self.location.href);
@@ -79,7 +92,7 @@ self.addEventListener('install', (event) => {
       .then((cache) => Promise.all(
         // Cache each file independently so one bad/renamed URL doesn't
         // block the whole app shell from precaching on first install.
-        APP_SHELL.map((url) =>
+        [...APP_SHELL, GUIDE_LIBRARY].map((url) =>
           cache.add(url).catch((err) => console.warn('[sw] precache failed:', url, err))
         )
       ))
@@ -144,9 +157,10 @@ self.addEventListener('fetch', (event) => {
   const ours = url.origin === ROOT.origin;
 
   // Other origins (Firestore, sign-in, ...) must go straight to the network:
-  // caching them would serve stale answers forever. The one exception is the
-  // SDK files listed in APP_SHELL.
-  if (!ours && !SHELL_URLS.has(url.href)) return;
+  // caching them would serve stale answers forever. The exceptions are the
+  // versioned library files: the SDKs in APP_SHELL and GUIDE_LIBRARY.
+  const cacheFirst = SHELL_URLS.has(url.href) || url.href === GUIDE_LIBRARY;
+  if (!ours && !cacheFirst) return;
 
   if (ours && isDataRequest(url)) {
     // Per-file stale-while-revalidate: safe here since each data file is
@@ -199,7 +213,7 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  if (!SHELL_URLS.has(url.href)) {
+  if (!cacheFirst) {
     event.respondWith(networkFirst(event, url));
     return;
   }
@@ -243,3 +257,84 @@ async function networkFirst(event, url) {
     throw err;
   }
 }
+
+// --- Download for offline play ---
+//
+// offline.js asks a few files at a time, so that no one message runs long
+// enough for the browser to stop the worker.
+
+function cacheFor(url) {
+  return caches.open(url.origin === ROOT.origin && isDataRequest(url) ? DATA_CACHE_NAME : SHELL_CACHE_NAME);
+}
+
+async function cachedCopy(path) {
+  const url = new URL(path, ROOT);
+  return (await cacheFor(url)).match(url.href);
+}
+
+// A file's current text, or the saved copy's when offline.
+async function latestText(path) {
+  try {
+    const res = await fetch(new URL(path, ROOT).href, { cache: 'no-cache' });
+    if (res.ok) return await res.text();
+  } catch {
+    // Offline: fall through to the saved copy.
+  }
+  const cached = await cachedCopy(path);
+  if (!cached) throw new Error(`Couldn't read ${path}`);
+  return cached.text();
+}
+
+// Every file needed to use the whole game offline.
+async function offlineFiles() {
+  const manifest = JSON.parse(await latestText('./data/manifest.json'));
+  // 'daily' is a menu entry rather than a file of its own.
+  const books = manifest.categories.map((c) => c.id).filter((id) => id !== 'daily').concat(DAILY_BOOKS);
+  const pictures = new Set();
+  for (const guide of GUIDES) {
+    const text = await latestText(guide);
+    for (const [, path] of text.matchAll(/(?:\]\(|src=")(?:\.\/)?(images\/[^)"\s]+)/g)) pictures.add(`./${path}`);
+  }
+  return [
+    ...APP_SHELL, GUIDE_LIBRARY, './doc.html', './changelog.md', ...GUIDES, ...pictures,
+    './data/manifest.json', ...books.map((id) => `./data/${id}.csv`),
+  ];
+}
+
+// Returns the paths that couldn't be saved, and whether storage ran out.
+async function saveFiles(paths) {
+  const failed = [];
+  let full = false;
+  await Promise.all(paths.map(async (path) => {
+    try {
+      // Shell files are only filled in if absent: they're refreshed all
+      // together (updateShellCacheAtomically), never one by one.
+      if (APP_SHELL.includes(path) && await cachedCopy(path)) return;
+      const url = new URL(path, ROOT);
+      const res = await fetch(url.href, { cache: 'no-cache' });
+      if (!res.ok) throw new Error(`Bad response (${res.status})`);
+      await (await cacheFor(url)).put(url.href, res);
+    } catch (err) {
+      console.warn('[sw] could not save:', path, err);
+      failed.push(path);
+      full ||= err?.name === 'QuotaExceededError';
+    }
+  }));
+  return { failed, full };
+}
+
+async function missingFiles(paths) {
+  const found = await Promise.all(paths.map(cachedCopy));
+  return paths.filter((_, i) => !found[i]);
+}
+
+self.addEventListener('message', (event) => {
+  const { offline, paths } = event.data ?? {};
+  const port = event.ports?.[0];
+  const task = { list: offlineFiles, save: () => saveFiles(paths), missing: () => missingFiles(paths) }[offline];
+  if (!task || !port) return;
+  event.waitUntil(task().then(
+    (result) => port.postMessage({ result }),
+    (err) => port.postMessage({ error: String(err?.message ?? err) })
+  ));
+});

@@ -35,6 +35,7 @@ you'll arrive at the only unique solution.
 ├── constants.js            # Shared constants
 ├── geometry.js             # Shared cell/board geometry helpers
 ├── sw.js                   # Service worker (offline caching)
+├── offline.js              # Settings' "Download for offline play" button
 ├── solver.js               # Barrel: assembles PuzzleSolver from the pieces below
 ├── solver-core.js          # PuzzleSolver: precompute, getHint() dispatch, symmetry detection
 ├── solver-rules-common.js  # Hint rules shared by 1★ and 2★+ puzzles
