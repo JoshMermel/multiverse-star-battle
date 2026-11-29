@@ -246,9 +246,28 @@
         <div class="settings-danger-zone">
           <div class="settings-row-text">
             <span class="settings-label">Clear all saves</span>
-            <span class="settings-desc">Permanently deletes all puzzle progress and solved history.</span>
+            <span class="settings-desc">Permanently deletes all puzzle progress and solved history. If you're signed in, your other devices are cleared too.</span>
           </div>
           <button id="clear-saves-btn" class="danger-btn">Clear saves</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div id="account-modal" class="modal-overlay modal-hidden" role="dialog" aria-modal="true" aria-labelledby="account-modal-title">
+    <div class="modal-box">
+      <div class="modal-header">
+        <h2 id="account-modal-title">Different account</h2>
+        <button data-choice="cancel" aria-label="Close and sign out">✕</button>
+      </div>
+      <div class="modal-body">
+        <p class="print-intro">The progress saved in this browser belongs to another account. You've signed in as <strong id="account-name">this account</strong>.</p>
+        <p class="print-intro"><strong>Use this account's progress</strong> puts the other account's progress away on this browser. It comes back when that account signs in again.</p>
+        <p class="print-intro"><strong>Merge</strong> adds the progress on this browser to this account.</p>
+        <div class="print-actions account-actions">
+          <button data-choice="cancel" class="secondary-btn" type="button">Sign out</button>
+          <button data-choice="merge" class="secondary-btn" type="button">Merge</button>
+          <button data-choice="switch" class="primary-btn" type="button">Use this account's progress</button>
         </div>
       </div>
     </div>

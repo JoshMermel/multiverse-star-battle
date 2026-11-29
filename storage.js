@@ -3,6 +3,80 @@ import { safeStorage, readStoredJson } from './safe-storage.js';
 
 const isPlainObject = v => !!v && typeof v === 'object' && !Array.isArray(v);
 
+// --- Whose progress is on this browser ---
+//
+// Saved progress belongs to whichever account it was last synced with. When a
+// different account signs in, the player chooses between merging it into the
+// new account and setting it aside (renamed, never deleted) until its owner
+// signs in again.
+const PROGRESS_PREFIXES = ['sb_solved', 'sb_solve_times', 'sb_elapsed_times', 'sb_v2_state_', 'sb_hl_', 'sb_dr_', 'sb_cleared_at'];
+const OWNER_KEY = 'sb_owner';        // uid the progress here belongs to
+const CLEARED_KEY = 'sb_cleared_at'; // the cloud's clearedAt as of the last sync
+const EPOCH_KEY = 'sb_data_epoch';   // changes to tell other tabs the progress was replaced
+
+// The prefix tests also catch the `_corrupt` copies readStoredJson keeps.
+const isProgressKey = (key) => PROGRESS_PREFIXES.some((prefix) => key.startsWith(prefix));
+const asidePrefix = (uid) => `sb_aside:${uid}:`;
+
+// Anything the player would miss: solves, marks on a board, or colors.
+function hasProgress() {
+  return safeStorage.keys().some((key) => {
+    if (key === 'sb_solved') return safeStorage.getItem(key) !== '[]';
+    if (key.startsWith('sb_v2_state_')) return /[S.]/.test(safeStorage.getItem(key));
+    return key.startsWith('sb_hl_');
+  });
+}
+
+function dropProgress() {
+  for (const key of safeStorage.keys().filter(isProgressKey)) safeStorage.removeItem(key);
+}
+
+// Renames a saved value. The original goes only once the copy is stored, so a
+// full quota can't lose it.
+function moveKey(from, to, value = safeStorage.getItem(from)) {
+  if (!safeStorage.trySetItem(to, value)) return false;
+  safeStorage.removeItem(from);
+  return true;
+}
+
+// False if storage wouldn't take it all, in which case it's all put back.
+function setProgressAside(uid) {
+  for (const key of safeStorage.keys().filter(isProgressKey)) {
+    if (!moveKey(key, asidePrefix(uid) + key)) {
+      restoreProgress(uid);
+      return false;
+    }
+  }
+  return true;
+}
+
+// Brings back whatever was set aside for `uid`, combining it with anything
+// already there. True if there was something.
+function restoreProgress(uid) {
+  const prefix = asidePrefix(uid);
+  let restored = false;
+  for (const key of safeStorage.keys()) {
+    if (!key.startsWith(prefix)) continue;
+    const name = key.slice(prefix.length);
+    const value = combineSaved(name, safeStorage.getItem(name), safeStorage.getItem(key));
+    if (moveKey(key, name, value)) restored = true;
+  }
+  return restored;
+}
+
+function combineSaved(name, current, other) {
+  if (current === null) return other;
+  try {
+    if (name === 'sb_solved') return JSON.stringify([...new Set([...JSON.parse(current), ...JSON.parse(other)])]);
+    if (name === 'sb_solve_times' || name === 'sb_elapsed_times') {
+      return JSON.stringify({ ...JSON.parse(other), ...JSON.parse(current) });
+    }
+  } catch {
+    // Unreadable: keep what's current.
+  }
+  return current;
+}
+
 // Firebase configuration.
 const firebaseConfig = {
   apiKey: "AIzaSyB0a0ypQx03ZtyYlJ9EvBD0cJqryRqDINA",
@@ -38,11 +112,17 @@ class StorageManager {
     this.user = null;
     this.onAuthChangeCallback = null;
     this.onCloudDataLoadedCallback = null;
-    this._solvedCache = readStoredJson('sb_solved', Array.isArray, []);
-    // Solve times and in-progress elapsed times are local-only: unlike
-    // _solvedCache, they are never pushed to or pulled from Firestore.
-    this._solveTimesCache = readStoredJson('sb_solve_times', isPlainObject, {});
-    this._elapsedTimesCache = readStoredJson('sb_elapsed_times', isPlainObject, {});
+    this.onDataReplacedCallback = null;
+    this.onAccountMismatchCallback = null;
+    this.onSwitchFailedCallback = null;
+    this._awaitingUi = false;
+    this._loadCaches();
+
+    if (typeof window !== 'undefined') {
+      window.addEventListener?.('storage', (e) => {
+        if (e.key === EPOCH_KEY) this._reloadReplacedData();
+      });
+    }
 
     // Clean up obsolete uncompressed save data.
     for (const key of safeStorage.keys()) {
@@ -54,7 +134,7 @@ class StorageManager {
         this.user = user;
         if (this.onAuthChangeCallback) this.onAuthChangeCallback(user);
         if (user) {
-          this._syncFromCloud();
+          this._connectAccount();
         }
       });
 
@@ -65,10 +145,17 @@ class StorageManager {
     }
   }
 
-  setCallbacks({ onAuthChange, onCloudDataLoaded }) {
+  setCallbacks({ onAuthChange, onCloudDataLoaded, onDataReplaced, onAccountMismatch, onSwitchFailed }) {
     this.onAuthChangeCallback = onAuthChange;
     this.onCloudDataLoadedCallback = onCloudDataLoaded;
+    this.onDataReplacedCallback = onDataReplaced;
+    this.onAccountMismatchCallback = onAccountMismatch;
+    this.onSwitchFailedCallback = onSwitchFailed;
     if (this.user && onAuthChange) onAuthChange(this.user);
+    if (this._awaitingUi) {
+      this._awaitingUi = false;
+      this._connectAccount();
+    }
   }
 
   async signIn() {
@@ -113,6 +200,24 @@ class StorageManager {
   }
 
   // --- Local Storage ---
+  _loadCaches() {
+    this._solvedCache = readStoredJson('sb_solved', Array.isArray, []);
+    // Solve times and in-progress elapsed times are local-only: unlike
+    // _solvedCache, they are never pushed to or pulled from Firestore.
+    this._solveTimesCache = readStoredJson('sb_solve_times', isPlainObject, {});
+    this._elapsedTimesCache = readStoredJson('sb_elapsed_times', isPlainObject, {});
+  }
+
+  // The saved progress changed wholesale: reread it and have the game reload.
+  _reloadReplacedData() {
+    this._loadCaches();
+    this.onDataReplacedCallback?.();
+  }
+
+  _tellOtherTabs() {
+    safeStorage.setItem(EPOCH_KEY, String(Date.now()));
+  }
+
   getSolvedList() {
     return [...this._solvedCache];
   }
@@ -206,7 +311,7 @@ class StorageManager {
       safeStorage.setItem('sb_solved', JSON.stringify(this._solvedCache));
       
       // Push the solved delta to Firestore.
-      if (this.user) {
+      if (this._ownsLocalData()) {
         db.collection('users').doc(this.user.uid).set({
           solved: firebase.firestore.FieldValue.arrayUnion(puzzleId)
         }, { merge: true }).catch(err => console.error("Error pushing solve to cloud", err));
@@ -256,54 +361,118 @@ class StorageManager {
   }
 
   async clearAllPuzzleData() {
-    this._solvedCache = [];
-    this._solveTimesCache = {};
-    this._elapsedTimesCache = {};
-    for (const key of safeStorage.keys()) {
-      // The prefix tests also catch the `_corrupt` copies readStoredJson keeps.
-      if (key.startsWith('sb_solved') || key.startsWith('sb_solve_times') || key.startsWith('sb_elapsed_times') ||
-        key.startsWith('sb_v2_state_') || key.startsWith('sb_hl_') || key.startsWith('sb_dr_')) {
-        safeStorage.removeItem(key);
-      }
+    const syncing = this._ownsLocalData();
+    const lastCleared = Number(safeStorage.getItem(CLEARED_KEY)) || 0;
+    dropProgress();
+    this._loadCaches();
+    // Signed out, an emptied browser is nobody's.
+    if (!this.user) safeStorage.removeItem(OWNER_KEY);
+
+    let cloudCleared;
+    if (syncing) {
+      // Always later than the last one, whatever this device's clock says.
+      const clearedAt = Math.max(Date.now(), lastCleared + 1);
+      safeStorage.setItem(CLEARED_KEY, String(clearedAt));
+      cloudCleared = this._clearCloud(clearedAt);
     }
+    this._tellOtherTabs();
     // Awaited so callers can be sure the cloud copy is actually cleared
     // before anything else (e.g. a fresh sign-in) might re-merge stale data.
-    await this._syncToCloud(true);
+    await cloudCleared;
   }
 
   // --- Cloud Sync ---
+
+  // True while signed in and the progress saved here is this account's to sync
+  // (or not yet anyone's).
+  _ownsLocalData() {
+    if (!this.user) return false;
+    const owner = safeStorage.getItem(OWNER_KEY);
+    return owner === null || owner === this.user.uid;
+  }
+
+  // Runs on sign-in. Progress another account left here isn't merged into this
+  // one without asking.
+  async _connectAccount() {
+    const user = this.user;
+    if (!user) return;
+    const owner = safeStorage.getItem(OWNER_KEY);
+    const changingHands = owner !== null && owner !== user.uid;
+    let choice = 'switch';
+    if (changingHands && hasProgress()) {
+      if (!this.onAccountMismatchCallback) {
+        this._awaitingUi = true; // setCallbacks runs us again
+        return;
+      }
+      choice = await this.onAccountMismatchCallback(user);
+      if (this.user !== user) return;
+      if (choice !== 'switch' && choice !== 'merge') {
+        await this.signOut();
+        return;
+      }
+    }
+
+    let replaced = false;
+    if (changingHands && choice === 'switch') {
+      if (!setProgressAside(owner)) {
+        this.onSwitchFailedCallback?.();
+        await this.signOut();
+        return;
+      }
+      replaced = true;
+    }
+    safeStorage.setItem(OWNER_KEY, user.uid);
+    // Also finishes a switch that was interrupted.
+    if (restoreProgress(user.uid)) replaced = true;
+    // Merged progress has never been synced with this account, so an earlier
+    // Clear saves there mustn't wipe it.
+    if (changingHands && choice === 'merge') safeStorage.removeItem(CLEARED_KEY);
+    if (replaced) {
+      this._tellOtherTabs();
+      this._reloadReplacedData();
+    }
+    await this._syncFromCloud();
+  }
+
   async _syncFromCloud() {
-    if (!this.user) return;
+    const user = this.user;
+    if (!this._ownsLocalData()) return;
     try {
-      const docRef = db.collection('users').doc(this.user.uid);
+      const docRef = db.collection('users').doc(user.uid);
       const docSnap = await docRef.get();
-      let needsSync = false;
+      // The account may have changed while we waited.
+      if (this.user !== user || !this._ownsLocalData()) return;
+      const data = docSnap.exists ? docSnap.data() : {};
 
-      if (docSnap.exists) {
-        const data = docSnap.data();
+      // Clear saves on another device since this one last synced: the progress
+      // here goes too, rather than flowing back up.
+      const clearedAt = data.clearedAt || 0;
+      const lastSeen = safeStorage.getItem(CLEARED_KEY);
+      const cleared = lastSeen !== null && clearedAt > Number(lastSeen);
+      if (cleared) {
+        dropProgress();
+        this._loadCaches();
+      }
+      safeStorage.setItem(CLEARED_KEY, String(clearedAt));
 
-        // Merge solved puzzle history.
-        const cloudSolved = data.solved || [];
-        const mergedSolved = [...new Set([...this._solvedCache, ...cloudSolved])];
-
-        // The two directions are independent: the cloud can have solves we
-        // lack, and we can have solves it lacks (made while signed out, or
-        // before an offline write reached it).
-        if (this._solvedCache.length !== mergedSolved.length) {
-          this._solvedCache = mergedSolved;
-          safeStorage.setItem('sb_solved', JSON.stringify(this._solvedCache));
-        }
-        needsSync = mergedSolved.length > new Set(cloudSolved).size;
-      } else if (this._solvedCache.length > 0) {
-        // Initialize cloud document with local cache if missing.
-        needsSync = true;
+      // Merge solved puzzle history. The two directions are independent: the
+      // cloud can have solves we lack, and we can have solves it lacks (made
+      // while signed out, or before an offline write reached it).
+      const cloudSolved = data.solved || [];
+      const mergedSolved = [...new Set([...this._solvedCache, ...cloudSolved])];
+      if (this._solvedCache.length !== mergedSolved.length) {
+        this._solvedCache = mergedSolved;
+        safeStorage.setItem('sb_solved', JSON.stringify(this._solvedCache));
       }
 
-      if (this.onCloudDataLoadedCallback) {
-        this.onCloudDataLoadedCallback();
+      if (cleared) {
+        this._tellOtherTabs();
+        this._reloadReplacedData();
+      } else {
+        this.onCloudDataLoadedCallback?.();
       }
 
-      if (needsSync) {
+      if (mergedSolved.length > new Set(cloudSolved).size) {
         this._syncToCloud();
       }
     } catch (error) {
@@ -314,27 +483,23 @@ class StorageManager {
     }
   }
 
-  async _syncToCloud(isClearAll = false) {
-    if (!this.user) return;
-
-    if (isClearAll) {
-      try {
-        await db.collection('users').doc(this.user.uid).set({ solved: [] }, { merge: true });
-      } catch (error) {
-        console.error("Error clearing cloud data", error);
-      }
-      return;
-    }
-
+  async _syncToCloud() {
+    if (!this._ownsLocalData() || this._solvedCache.length === 0) return;
     try {
-      const docRef = db.collection('users').doc(this.user.uid);
-      if (this._solvedCache.length > 0) {
-        await docRef.set({
-          solved: firebase.firestore.FieldValue.arrayUnion(...this._solvedCache)
-        }, { merge: true });
-      }
+      await db.collection('users').doc(this.user.uid).set({
+        solved: firebase.firestore.FieldValue.arrayUnion(...this._solvedCache)
+      }, { merge: true });
     } catch (error) {
       console.error("Error syncing to cloud", error);
+    }
+  }
+
+  // clearedAt tells the account's other devices to drop their copies.
+  async _clearCloud(clearedAt) {
+    try {
+      await db.collection('users').doc(this.user.uid).set({ solved: [], clearedAt }, { merge: true });
+    } catch (error) {
+      console.error("Error clearing cloud data", error);
     }
   }
 }

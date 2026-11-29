@@ -5,11 +5,21 @@
 //
 // A write that fails is kept in memory instead and read back from there, so
 // settings and progress still behave for as long as the page stays open. The
-// first failure is logged to the console.
+// first failure is logged to the console, and onSaveFailure's listener lets
+// the game tell the player.
 
 // Key -> value that couldn't be written (null: a removal that failed).
 const unsaved = new Map();
 let warned = false;
+
+let saveFailed = false;
+let saveFailureListener = null;
+
+function noteSaveFailure(err) {
+  saveFailed = true;
+  warnOnce(err);
+  saveFailureListener?.();
+}
 
 function warnOnce(err) {
   if (warned) return;
@@ -29,13 +39,29 @@ export const safeStorage = {
   },
 
   setItem(key, value) {
+    if (!this.trySetItem(key, value)) unsaved.set(key, String(value));
+  },
+
+  // Writes only if storage will take it: false means nothing changed.
+  trySetItem(key, value) {
     try {
       localStorage.setItem(key, value);
       unsaved.delete(key);
+      return true;
     } catch (err) {
-      unsaved.set(key, String(value));
-      warnOnce(err);
+      noteSaveFailure(err);
+      return false;
     }
+  },
+
+  // True once any write or removal has failed.
+  get saveFailed() {
+    return saveFailed;
+  },
+
+  // `listener` is called after each failure from now on.
+  onSaveFailure(listener) {
+    saveFailureListener = listener;
   },
 
   removeItem(key) {
@@ -44,7 +70,7 @@ export const safeStorage = {
       unsaved.delete(key);
     } catch (err) {
       unsaved.set(key, null);
-      warnOnce(err);
+      noteSaveFailure(err);
     }
   },
 

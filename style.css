@@ -1798,6 +1798,7 @@ body.tab-mode .board-container.tab-visible {
 .print-error[hidden] { display: none; }
 .print-summary { margin: 12px 0 4px; font-size: 0.85rem; color: var(--text-secondary); min-height: 1.3em; }
 .print-actions { display: flex; justify-content: flex-end; gap: 10px; margin-top: 8px; }
+.account-actions { flex-wrap: wrap; }
 .primary-btn, .secondary-btn {
   padding: 8px 18px;
   font-size: 0.9rem;

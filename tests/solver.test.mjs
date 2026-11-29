@@ -81,6 +81,39 @@ test('the unit completion cache keeps one entry per unit and level, however far 
     `${solver._unitCompletionsCache.size} entries for ${solver.units.length} units`);
 });
 
+test('the completion cache stays under its combo limit, evicting the least recently used', () => {
+  const solver = new PuzzleSolver(gameFrom('8x8_beginner'));
+  const [a, b, c] = solver.units;
+  const first = solver._unitCompletionsByLevel(a, 'weak');
+  // Room for two lists of this size.
+  Object.defineProperty(solver, 'completionCacheMaxCombos', { value: 2 * first[0].length });
+  const second = solver._unitCompletionsByLevel(b, 'weak');
+  solver._unitCompletionsByLevel(a, 'weak'); // now b is the older of the two
+  solver._unitCompletionsByLevel(c, 'weak');
+  assert.ok(solver._cachedCombos <= solver.completionCacheMaxCombos);
+  assert.equal(solver._unitCompletionsByLevel(a, 'weak'), first, 'recently used: kept');
+  const again = solver._unitCompletionsByLevel(b, 'weak');
+  assert.notEqual(again, second, 'evicted');
+  assert.deepEqual(again, second, 'and recomputed the same');
+});
+
+test('hints are the same however little the cache may hold', () => {
+  const run = (limit) => {
+    const game = gameFrom('14x14_3star_expert', 3);
+    seedRandom();
+    const solver = new PuzzleSolver(game);
+    if (limit !== undefined) Object.defineProperty(solver, 'completionCacheMaxCombos', { value: limit });
+    const hints = [];
+    for (let press = 0; press < 40; press++) {
+      const hint = solver.getHint();
+      hints.push([hint.ruleKey, movesIn(hint)]);
+      for (const { idx, move } of movesIn(hint)) game.state[idx] = move;
+    }
+    return hints;
+  };
+  assert.deepEqual(run(0), run());
+});
+
 test('a cached completion list is recomputed once the board it depends on changes', () => {
   const game = gameFrom('8x8_beginner');
   const solver = new PuzzleSolver(game);
@@ -94,7 +127,7 @@ test('a cached completion list is recomputed once the board it depends on change
   assert.deepEqual(solver._unitCompletionsByLevel(row, 'weak'), before);
 });
 
-test('25x25_mono #2010: 40 hints keep under 800 MB of live heap', { skip: !process.env.SLOW_TESTS }, () => {
+test('25x25_mono #2010: 40 hints keep under 350 MB of live heap', { skip: !process.env.SLOW_TESTS }, () => {
   // Collect before each sample, so garbage awaiting collection isn't counted.
   v8.setFlagsFromString('--expose-gc');
   const gc = vm.runInNewContext('gc');
@@ -109,5 +142,5 @@ test('25x25_mono #2010: 40 hints keep under 800 MB of live heap', { skip: !proce
       peak = Math.max(peak, process.memoryUsage().heapUsed);
     }
   }
-  assert.ok(peak < 800e6, `peak live heap ${(peak / 1e6).toFixed(0)} MB`);
+  assert.ok(peak < 350e6, `peak live heap ${(peak / 1e6).toFixed(0)} MB`);
 });

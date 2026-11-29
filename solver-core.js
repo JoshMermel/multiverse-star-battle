@@ -32,6 +32,15 @@ import { getNeighbors8, cellsAdjacent, rowIndices, colIndices, isRegionlessBoard
 // this too aggressive or too lax.
 const ENUMERATION_COMBO_CAP = 500000;
 
+// Most combos kept across all cached completion lists (see
+// _unitCompletionsByLevel), roughly 100 bytes each in Node and less in a
+// browser. Past it the least recently used lists are dropped and recomputed
+// when next asked for: the same hints, but slower. Only very large puzzles get
+// there: 25x25_mono #2010 wants 5 million, and under this limit takes about
+// twice as long per hint with less than half the memory. Half this limit made
+// it six times slower.
+const COMPLETION_CACHE_MAX_COMBOS = 2000000;
+
 // Cheap, early-exiting estimate of C(m, k) (the binomial coefficient) --
 // only ever needs `k` multiply/divide steps (k is a star count, always
 // small in practice), and bails the moment the running product clears
@@ -493,6 +502,10 @@ export class PuzzleSolver {
     return tryFrom(0, []);
   }
 
+  get completionCacheMaxCombos() {
+    return COMPLETION_CACHE_MAX_COMBOS;
+  }
+
   // Returns an array of "completion sets" for `unit` at the given
   // difficulty level -- each entry is _enumerateUnitCompletions' own return
   // value (null: unit already at quota; []: that scope alone already finds
@@ -552,15 +565,23 @@ export class PuzzleSolver {
     // is almost never asked for again (boards mostly only fill up; after an
     // undo it's simply recomputed), so keeping one per past board state grew
     // without bound -- gigabytes after ~100 hints on a 25x25.
-    if (!this._unitCompletionsCache) this._unitCompletionsCache = new Map();
+    if (!this._unitCompletionsCache) {
+      this._unitCompletionsCache = new Map(); // least recently used first
+      this._cachedCombos = 0;
+    }
     const slot = `${unit.label}|${level}|${quota}`;
     const stateKey = `${ownState}|${depState}`;
     const cached = this._unitCompletionsCache.get(slot);
-    if (cached && cached.stateKey === stateKey) return cached.value;
-
-    // Drop the stale list before enumerating its replacement, so both are
-    // never held at once.
-    this._unitCompletionsCache.delete(slot);
+    if (cached) {
+      this._unitCompletionsCache.delete(slot);
+      if (cached.stateKey === stateKey) {
+        this._unitCompletionsCache.set(slot, cached);
+        return cached.value;
+      }
+      // Stale: dropped before its replacement is enumerated, so both are
+      // never held at once.
+      this._cachedCombos -= cached.size;
+    }
     let value;
     if (level === 'weak') value = [this._enumerateUnitCompletions(unit, false, quota)];
     else if (level === 'strong') value = [this._enumerateUnitCompletions(unit, true, quota)];
@@ -568,7 +589,14 @@ export class PuzzleSolver {
       const scopes = unit.boardIdx !== undefined ? [unit.boardIdx] : this.boardIndices;
       value = scopes.map(bIdx => this._enumerateUnitCompletions(unit, true, quota, null, bIdx));
     }
-    this._unitCompletionsCache.set(slot, { stateKey, value });
+    const size = value.reduce((total, list) => total + (list?.length ?? 0), 0);
+    this._unitCompletionsCache.set(slot, { stateKey, value, size });
+    this._cachedCombos += size;
+    for (const [oldSlot, old] of this._unitCompletionsCache) {
+      if (this._cachedCombos <= this.completionCacheMaxCombos || oldSlot === slot) break;
+      this._unitCompletionsCache.delete(oldSlot);
+      this._cachedCombos -= old.size;
+    }
     return value;
   }
 

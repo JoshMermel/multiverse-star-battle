@@ -35,9 +35,35 @@ export function applyInput(GameClass) {
       authBtn.textContent = user ? 'Sign Out' : 'Sign In';
     };
 
+    // The prompt shown when a different account's progress is on this browser.
+    // Closing it any way but by choosing signs out, which changes nothing.
+    const accountModal = document.getElementById('account-modal');
+    let answerAccountPrompt = null;
+    const answer = (choice) => {
+      if (!answerAccountPrompt) return;
+      const resolve = answerAccountPrompt;
+      answerAccountPrompt = null;
+      this._persistTimerProgress(); // before the answer can set it aside
+      accountModal.classList.add('modal-hidden');
+      resolve(choice);
+    };
+    accountModal.querySelectorAll('[data-choice]').forEach(btn => btn.onclick = () => answer(btn.dataset.choice));
+    accountModal.addEventListener('click', e => { if (e.target === accountModal) answer('cancel'); });
+    document.addEventListener('keydown', e => { if (e.key === 'Escape') answer('cancel'); });
+
     storageManager.setCallbacks({
-      onAuthChange: updateAuthBtn,
-      onCloudDataLoaded: () => this.refreshAfterCloudSync()
+      onAuthChange: (user) => {
+        answer('cancel'); // a prompt for the previous sign-in is moot
+        updateAuthBtn(user);
+      },
+      onCloudDataLoaded: () => this.refreshAfterCloudSync(),
+      onDataReplaced: () => this.reloadAfterDataReplaced(),
+      onAccountMismatch: (user) => new Promise((resolve) => {
+        document.getElementById('account-name').textContent = user.email || user.displayName || 'this account';
+        answerAccountPrompt = resolve;
+        accountModal.classList.remove('modal-hidden');
+      }),
+      onSwitchFailed: () => this.showToast("Couldn't switch accounts: browser storage is full. You've been signed out.", 'error', 6000)
     });
 
     authBtn.onclick = () => {

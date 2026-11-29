@@ -25,6 +25,9 @@ function deserializeDotReasons(obj) {
   return map;
 }
 
+// How many puzzles keep their undo history after you switch away.
+const REMEMBERED_HISTORIES = 10;
+
 export function applyHistory(GameClass) {
   const p = GameClass.prototype;
 
@@ -70,6 +73,34 @@ export function applyHistory(GameClass) {
       this.updateControls();
       this.saveCurrentState();
     }
+  };
+
+  // Undo history is kept in memory for the last few puzzles left. Called with
+  // the outgoing puzzle still current.
+  p._stashHistory = function () {
+    const id = this.currentPuzzleUniqueId;
+    if (!id || !this.history) return;
+    this._histories ??= new Map(); // oldest first
+    this._histories.delete(id);
+    if (this.history.length < 2) return; // nothing to undo or redo
+    this._histories.set(id, { history: this.history, historyIdx: this.historyIdx });
+    if (this._histories.size > REMEMBERED_HISTORIES) {
+      this._histories.delete(this._histories.keys().next().value);
+    }
+  };
+
+  // Called once the incoming puzzle's saved board is loaded. The history comes
+  // back only if that board is still the one it left off at.
+  p._restoreHistory = function () {
+    const kept = this._histories?.get(this.currentPuzzleUniqueId);
+    if (!kept) return;
+    const snap = JSON.parse(kept.history[kept.historyIdx]);
+    const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+    if (!same(snap.state, this.state) || !same(snap.highlights, this.highlights)) return;
+    this.history = kept.history;
+    this.historyIdx = kept.historyIdx;
+    this.dotReasons = deserializeDotReasons(snap.dotReasons);
+    this.updateControls();
   };
 
   // Cells of the dots placed ONLY automatically (no 'manual' reason) -- the
@@ -177,6 +208,18 @@ export function applyHistory(GameClass) {
     else this.updateSolvedUI();
   };
 
+  // The saved progress was swapped or cleared underneath us (an account
+  // switch, or Clear saves elsewhere): what's on screen and remembered here is
+  // no longer it, and mustn't be saved over it.
+  p.reloadAfterDataReplaced = function () {
+    this._histories?.clear();
+    if (!this.state) return;
+    this.clearHintUI();
+    this._resetTimer();
+    this.loadProgress({ suppressWinToast: true });
+    this._initTimerForPuzzle();
+  };
+
   p.doReset = function () {
     this.hideToast();
     this._resetHistoryTo(new Array(this.n * this.n).fill(CELL.NONE));
@@ -193,6 +236,7 @@ export function applyHistory(GameClass) {
   // Clear all saved puzzle data and reset active board.
   p._clearAllSaveData = async function () {
     await storageManager.clearAllPuzzleData();
+    this._histories?.clear();
 
     if (this.state) {
       this._resetHistoryTo(new Array(this.n * this.n).fill(CELL.NONE));

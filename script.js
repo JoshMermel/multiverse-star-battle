@@ -43,6 +43,8 @@ class StarBattleGame {
     this._timerLocked = false;
     // Set up global listeners before game initialization.
     this.setupGlobalListeners();
+    // Deferred, so the warning lands after whatever the failing action shows.
+    safeStorage.onSaveFailure(() => setTimeout(() => this._warnIfNotSaving()));
     document.addEventListener('DOMContentLoaded', () => this.initGame());
   }
 
@@ -119,6 +121,7 @@ class StarBattleGame {
     // puzzle. (No-ops safely on the very first load, since there's no prior
     // puzzle yet.)
     this._persistTimerProgress();
+    this._stashHistory();
     this._stopTimer();
 
     await this._initPuzzleState(puzzleData, categoryId);
@@ -272,6 +275,8 @@ class StarBattleGame {
   _syncPuzzleLoadBookkeeping(categoryId, puzzleData) {
     this.showToastOnLoad(categoryId, puzzleData.id);
     this.loadProgress({ suppressWinToast: true });
+    this._restoreHistory();
+    this._warnIfNotSaving(); // after the load toast, which it replaces
     this.updateControls();
     this.updateUrlParams(categoryId, puzzleData.id);
     if (!this.isDailyCategory(categoryId)) {
@@ -317,6 +322,14 @@ class StarBattleGame {
     } else {
       this.showToast(`Playing Puzzle ${puzId}`, "info");
     }
+  }
+
+  // Once per visit, say that nothing is being saved. Waits for a puzzle to be
+  // on screen so the load toast doesn't immediately cover it.
+  _warnIfNotSaving() {
+    if (this._saveWarningShown || !safeStorage.saveFailed || !this.state) return;
+    this._saveWarningShown = true;
+    this.showToast("Your browser isn't letting the game save. Progress will be lost when you close this page.", 'error', 8000);
   }
 
   // --- Game State ---
