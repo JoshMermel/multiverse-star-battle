@@ -39,7 +39,7 @@ source = "three_star/13x13.csv"
 ranges = "13x13"
 tier   = "Expert"
 count  = 1000
-bonus  = { Grandmaster = 5, UNSOLVED = 5 }
+# No bonus rows: harder 13x13 puzzles have their own books (Grandmaster, Unsolved).
 [[book]]
 out    = "13x13_hard"
 source = "three_star/13x13.csv"

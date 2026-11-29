@@ -219,7 +219,7 @@ tiers  = [
   {tier="Hard", count=400},
   {tier="Expert", count=100},
 ]
-bonus  = { Grandmaster = 5, UNSOLVED = 5 }
+# No bonus rows: harder 13x13 puzzles have their own books (Grandmaster, Unsolved).
 allow_short = true
 notes  = "13x13 3-star square-free pairs from squarefree_3star_pool.py (repair-descent + grow to 40 solutions) + squarefree_3star_pairs.py, 2026-10-19."
 

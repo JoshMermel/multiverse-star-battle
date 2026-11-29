@@ -144,7 +144,8 @@ tiers  = [
   {tier="Hard", count=1200},
   {tier="Expert", count=300},
 ]
-bonus_each = { Grandmaster = 2, UNSOLVED = 1 }
+# No UNSOLVED bonus: 1-star unsolved puzzles belong in not_for_humans.
+bonus_each = { Grandmaster = 2 }
 notes  = "Still thin (level-filled by other groups): translate_rot180 Medium/Hard, 180_flip Expert, diag Expert. See tools/books/TODO.md"
 
 # 8x8 symmetric MONO (single board): symmetric boards with a unique solution on their own.
