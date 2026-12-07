@@ -144,17 +144,8 @@ def find_swastika_windows(flat_board, n):
     matches = []
 
     for r0, c0 in product(range(n - _WINDOW_SIZE + 1), range(n - _WINDOW_SIZE + 1)):
-        local_edges = set()
-        for (kind, r, c) in edges:
-            if kind == 'v':
-                if r0 <= r < r0 + _WINDOW_SIZE and c0 <= c < c0 + _WINDOW_SIZE - 1:
-                    local_edges.add(('v', r - r0, c - c0))
-            else:
-                if r0 <= r < r0 + _WINDOW_SIZE - 1 and c0 <= c < c0 + _WINDOW_SIZE:
-                    local_edges.add(('h', r - r0, c - c0))
-
         for variant in SWASTIKA_VARIANTS:
-            if variant <= local_edges:  # subset check
+            if all((kind, r0 + r, c0 + c) in edges for kind, r, c in variant):
                 matches.append((r0, c0))
                 break
 

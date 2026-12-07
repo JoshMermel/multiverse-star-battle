@@ -151,7 +151,7 @@ export class PdfDocument {
     setObj(2, `<< /Type /Pages /Count ${this.pages.length} /Kids [${this.pages.map((_, i) => `${pageObj(i)} 0 R`).join(' ')}] >>`);
     setObj(3, '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>');
     setObj(4, '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>');
-    setObj(5, `<< /Title (${escapeString(sanitizeText(this.title))}) /Producer (Multiverse Star Battle) >>`);
+    setObj(5, latin1(`<< /Title (${escapeString(sanitizeText(this.title))}) /Producer (Multiverse Star Battle) >>`));
 
     for (let i = 0; i < this.pages.length; i++) {
       const page = this.pages[i];

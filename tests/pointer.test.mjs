@@ -55,3 +55,23 @@ test('a primary pointer replaces a stroke whose lift was never delivered', () =>
   assert.equal(game.activePointerId, 9);
   assert.deepEqual(game.draggedIndices, [5]);
 });
+
+test('middle and side mouse buttons do not start a stroke', () => {
+  class Game {
+    n = 3;
+    isDragging = false;
+    draggedIndices = [];
+    _registerCell() {}
+    handleStart(idx) { this.isDragging = true; this.draggedIndices = [idx]; }
+    handleDrag(idx) { this.draggedIndices.push(idx); }
+  }
+  applyRenderer(Game);
+  const game = new Game();
+  const grid = game._buildGrid(new Set());
+  const cell = { dataset: { index: '0' }, setPointerCapture() {} };
+  for (const button of [1, 3, 4]) {
+    grid.onpointerdown({ pointerId: 1, isPrimary: true, button, preventDefault() {}, target: { closest: () => cell } });
+  }
+  assert.equal(game.isDragging, false);
+  assert.deepEqual(game.draggedIndices, []);
+});

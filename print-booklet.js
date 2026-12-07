@@ -47,6 +47,7 @@ const AUTO_KEY_PER_PAGE = [1, 2, 3, 4, 6, 8, 9, 12, 16, 20, 24, 30, 36, 42, 48, 
 // for a particular sequence) and repeats are dropped. Returns
 // { ids: number[] } or { error: string }.
 export function parsePuzzleSelection(text, total) {
+  if (!total || total <= 0) return { error: 'No puzzles are loaded in this book yet.' };
   const trimmed = String(text).trim();
   if (!trimmed) return { error: 'Enter which puzzles to print, like 1-10 or 3, 7, 12-15.' };
   if (/^all$/i.test(trimmed)) {
@@ -179,6 +180,11 @@ export function planBooklet({ count, shape, paper = 'letter', perPage = 'auto', 
 
   const choose = (candidates, area, boards, titleH, minCell, maxCell, gutter) => {
     const usable = candidates.filter(k => k <= Math.max(1, count));
+    // Also test `count` itself when it falls between candidates (e.g. default
+    // 1-10 answer key: 10 fits comfortably on 1 page instead of 9 + 1 orphan).
+    if (count > 1 && count <= candidates[candidates.length - 1] && !usable.includes(count)) {
+      usable.push(count);
+    }
     let chosen = fitSlots(area, usable[0], boards, shape.n, titleH, maxCell, gutter);
     for (const k of usable) {
       const fit = fitSlots(area, k, boards, shape.n, titleH, maxCell, gutter);
@@ -240,7 +246,7 @@ function drawBoard(page, x, y, cell, n, regionString, solution, axisLabels) {
   page.strokeRect(x, y, size, size, { width: thick });
 
   if (axisLabels) {
-    const fontSize = Math.min(9, Math.max(6, cell * 0.4));
+    const fontSize = Math.min(9, Math.max(3.5, Math.min(cell * 0.72, Math.max(6, cell * 0.4))));
     for (let i = 0; i < n; i++) {
       page.text(String.fromCharCode(65 + i), x + (i + 0.5) * cell, y - 2.5, fontSize, { align: 'center', gray: 0.35 });
       page.text(String(i + 1), x - 2.5, y + (i + 0.5) * cell + fontSize * 0.35, fontSize, { align: 'right', gray: 0.35 });
@@ -289,12 +295,15 @@ function drawSlot(page, slotX, slotY, layout, titleH, title, titleSize, puzzle, 
   });
 }
 
+const SITE_URL = 'joshmermelstein.com/multiverse-star-battle';
+
 function drawPageFrame(page, bookLabel, subtitle, pageNumber) {
   const { width, height } = page;
   page.text(subtitle ? `${bookLabel} - ${subtitle}` : bookLabel, MARGIN, MARGIN + 10, 11, { bold: true });
   page.text('Multiverse Star Battle', width - MARGIN, MARGIN + 10, 9, { align: 'right', gray: 0.45 });
   page.lines([[MARGIN, MARGIN + 17, width - MARGIN, MARGIN + 17]], { width: 0.6, gray: 0.55 });
-  page.text(String(pageNumber), width / 2, height - 24, 9, { align: 'center', gray: 0.35 });
+  page.text(SITE_URL, MARGIN, height - 24, 8, { gray: 0.45 });
+  page.text(String(pageNumber), width - MARGIN, height - 24, 9, { align: 'right', gray: 0.35 });
 }
 
 // Slot positions for one page, row by row.

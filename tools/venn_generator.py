@@ -93,7 +93,7 @@ class VennGenerator(Generator):
                     new_grid[r][c] = relabel[old_label]
             new_grid, count = self._get_components(new_grid)
 
-            if self.min_region_size > 1 and not self._regions_ok(new_grid):
+            if (self.min_region_size > 1 or self.stars_per_unit > 1) and not self._regions_ok(new_grid):
                 continue
 
             # 5. Commit
@@ -129,7 +129,7 @@ class VennGenerator(Generator):
         for pts in cells.values():
             if len(pts) < self.min_region_size:
                 return False
-            if self.stars_per_unit == 2:
+            if self.stars_per_unit >= 2:
                 if not any(max(abs(a[0] - b[0]), abs(a[1] - b[1])) >= 2
                            for i, a in enumerate(pts) for b in pts[i + 1:]):
                     return False

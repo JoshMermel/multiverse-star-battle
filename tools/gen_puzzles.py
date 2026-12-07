@@ -138,14 +138,26 @@ MONO_EASY_SMALL_REGION_WEIGHT_MAX = 0.10
 
 
 def _build_mono(args, n, output_rows):
-    small_region_frac = (
-        MONO_EASY_SMALL_REGION_FRAC if args.stars > MONO_HIGH_STAR_THRESHOLD else 0.0
+    if args.small_region_frac is not None:
+        small_region_frac = args.small_region_frac
+    else:
+        small_region_frac = (
+            MONO_EASY_SMALL_REGION_FRAC if args.stars > MONO_HIGH_STAR_THRESHOLD else 0.0
+        )
+    small_region_weight = (
+        args.small_region_weight if args.small_region_weight is not None
+        else MONO_EASY_SMALL_REGION_WEIGHT_MIN
+    )
+    small_region_weight_max = (
+        args.small_region_weight_max if args.small_region_weight_max is not None
+        else (MONO_EASY_SMALL_REGION_WEIGHT_MAX
+              if (args.small_region_frac is None and args.small_region_weight is None) else None)
     )
     gen = SolutionFirstGenerator(
         n, stars_per_unit=args.stars, size_variation=args.size_variation,
         small_region_frac=small_region_frac,
-        small_region_weight=MONO_EASY_SMALL_REGION_WEIGHT_MIN,
-        small_region_weight_max=MONO_EASY_SMALL_REGION_WEIGHT_MAX,
+        small_region_weight=small_region_weight,
+        small_region_weight_max=small_region_weight_max,
     )
     return MonoComparator(gen, n, output_rows)
 
@@ -159,8 +171,8 @@ def _build_solution_first_pair(args, n, output_rows):
     return SolutionFirstPairComparator(
         n, output_rows, board_count=args.board_count, stars_per_unit=args.stars,
         size_variation=args.size_variation,
-        small_region_frac=args.small_region_frac,
-        small_region_weight=args.small_region_weight,
+        small_region_frac=0.0 if args.small_region_frac is None else args.small_region_frac,
+        small_region_weight=0.02 if args.small_region_weight is None else args.small_region_weight,
         small_region_weight_max=args.small_region_weight_max)
 
 # Scratch/dev boilerplate for testing new generators or comparators by hand,
@@ -250,11 +262,13 @@ def run_generation(args):
         )
 
     min_n = MIN_N_FOR_STARS.get(args.stars)
-    if min_n is not None and args.n < min_n:
+    max_non_touching = ((args.n + 1) // 2) ** 2
+    if (min_n is not None and args.n < min_n) or (args.stars >= 2 and args.n * args.stars > max_non_touching):
+        needed_hint = f">= {min_n}" if min_n is not None else "larger"
         raise ValueError(
-            "--stars {0} requires --n >= {1} (an n x n board can hold at "
+            "--stars {0} requires --n {1} (an n x n board can hold at "
             "most ~ceil(n/2)^2 non-touching stars, so n={2} can't fit "
-            "{0} stars per row/column/region).".format(args.stars, min_n, args.n)
+            "{0} stars per row/column/region).".format(args.stars, needed_hint, args.n)
         )
 
     # Every generator/comparator in this codebase draws from the shared
@@ -355,12 +369,11 @@ def run_scoring(args):
             if args.puzzle and row['name'] != args.puzzle:
                 continue
             n = int(row['N'])
-            boards = [row[c] for c in board_cols]
+            boards = [row[c] for c in board_cols if row.get(c)]
             if deduper is not None:
-                if deduper.is_duplicate(boards, n):
+                if not deduper.add_if_new(boards, n):
                     skipped_count += 1
                     continue
-                deduper.register(boards, n)
             row_idx = len(all_results)
             all_results.append(row)
             stars_per_unit = _infer_stars_per_unit(n, row['solution'])
@@ -544,12 +557,13 @@ Examples:
     gen_p.add_argument("--board-count", type=int, default=2,
                        dest="board_count",
                        help="Number of boards, solution_first_pair only (default: 2)")
-    gen_p.add_argument("--small-region-frac", type=float, default=0.0,
+    gen_p.add_argument("--small-region-frac", type=float, default=None,
                        dest="small_region_frac",
                        help="Fraction of regions forced to stay small (easy-bias), "
-                            "mono/solution_first_pair only (default: 0.0, unbiased). "
+                            "mono/solution_first_pair only (default: 0.0 for solution_first_pair; "
+                            "overrides mono's built-in high-star default when given). "
                             "See seed_and_grow's docstring in solution_first_core.py.")
-    gen_p.add_argument("--small-region-weight", type=float, default=0.02,
+    gen_p.add_argument("--small-region-weight", type=float, default=None,
                        dest="small_region_weight",
                        help="Growth weight floor for small regions, mono/solution_first_pair "
                             "only (default: 0.02). Only matters when --small-region-frac > 0.")

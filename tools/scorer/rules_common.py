@@ -227,11 +227,16 @@ class CommonRules:
         enum_cache = getattr(p, "_region_pair_combos_cache", None)
         if enum_cache is None:
             enum_cache = p._region_pair_combos_cache = {}
-        key = (union["label"], tuple(p.grid[i] for i in union["indices"]))
-        if key not in enum_cache:
-            enum_cache[key] = self._enumerate_unit_completions(
+        slot = union["label"]
+        state_key = tuple(p.grid[i] for i in union["indices"])
+        entry = enum_cache.get(slot)
+        if entry is None or entry[0] != state_key:
+            enum_cache.pop(slot, None)
+            combos = self._enumerate_unit_completions(
                 p, union, strong=False, quota=2 * p.stars_per_unit)
-        combos = enum_cache[key]
+            enum_cache[slot] = (state_key, combos)
+        else:
+            combos = entry[1]
         if not combos:
             return None  # over cap (None) or contradiction ([]) -- leave to other rules
         union_set = set(union["indices"])
@@ -289,10 +294,13 @@ class CommonRules:
         cache = getattr(p, "_region_pair_tiles_cache", None)
         if cache is None:
             cache = p._region_pair_tiles_cache = {}
-        key = (union["label"], k, empties)
-        if key not in cache:
-            cache[key] = self._clique_partition_tiles(p, empties, k)
-        return cache[key]
+        slot = (union["label"], k)
+        entry = cache.get(slot)
+        if entry is None or entry[0] != empties:
+            tiles = self._clique_partition_tiles(p, empties, k)
+            cache[slot] = (empties, tiles)
+            return tiles
+        return entry[1]
 
     def _region_pair_tile(self, p, want_stars):
         label = "RegionPairTileStar" if want_stars else "RegionPairTileDots"

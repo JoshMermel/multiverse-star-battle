@@ -300,17 +300,28 @@ export function applyRules(GameClass) {
       checkGroup(colIndices(n, i).filter(idx => !isVoid(idx)));
     }
 
-    this.regions.forEach(regionString => {
-      if (isRegionlessBoard(regionString)) return;
-      const regionIds = [...new Set(regionString.split(''))].filter(id => id !== '*');
-      regionIds.forEach(id => {
-        const indices = [];
+    // Precompute per-region cell arrays once per puzzle instead of scanning
+    // every regionString O(N) times per validate() call.
+    if (this._cachedRegionGroupsRef !== this.regions) {
+      const groups = [];
+      this.regions.forEach(regionString => {
+        if (isRegionlessBoard(regionString)) return;
+        const byId = new Map();
         for (let j = 0; j < regionString.length; j++) {
-          if (regionString[j] === id) indices.push(j);
+          const id = regionString[j];
+          if (id === '*') continue;
+          let arr = byId.get(id);
+          if (!arr) { arr = []; byId.set(id, arr); }
+          arr.push(j);
         }
-        checkGroup(indices);
+        for (const indices of byId.values()) groups.push(indices);
       });
-    });
+      this._cachedRegionGroups = groups;
+      this._cachedRegionGroupsRef = this.regions;
+    }
+    for (const indices of this._cachedRegionGroups) {
+      checkGroup(indices);
+    }
 
     for (const idx of this._getAdjacentErrorIndices()) {
       errorIndices.add(idx);
@@ -365,7 +376,8 @@ export function applyRules(GameClass) {
       // Gated on _timerStarted so this never fires as a way of starting the
       // timer for a puzzle the player hasn't actually touched yet — that's
       // _startTimerIfNeeded's job, triggered only by a real move.
-      if (this._timerStarted && !this._timerLocked && !this.timerInterval) {
+      if (this._timerStarted && !this._timerLocked && !this.timerInterval
+        && (typeof document === 'undefined' || document.visibilityState !== 'hidden')) {
         this.timerStartTime = Date.now() - (this.timerElapsedTime * 1000);
         this._startTimer();
       }

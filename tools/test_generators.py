@@ -867,3 +867,96 @@ class TestSubdivisionGeneratorTwoStar:
     def test_two_stars_per_row(self, board_and_solutions):
         _, solutions = board_and_solutions
         assert_stars_per_unit(solutions, TWO_STAR_N, 2)
+
+
+class TestSymmetricGeneratorMixedParityDoubleMirror:
+    """Regression test: double_mirror on mixed-parity sub-boards (vsplit/hsplit for N=6, 10)
+    must produce contiguous regions and exact double-mirror symmetry."""
+
+    @pytest.mark.parametrize("n,trans", [(6, "vsplit"), (6, "hsplit"), (10, "vsplit"), (10, "hsplit")])
+    def test_mixed_parity_contiguous_and_symmetric(self, n, trans):
+        import random
+        random.seed(42)
+        gen = SymmetricGenerator(n, symmetry_type="double_mirror", translation_type=trans)
+        sub_r, sub_c = (n // 2, n) if trans == "vsplit" else (n, n // 2)
+        for _ in range(15):
+            got = []
+            gen._make_result = lambda grid, *a, **k: got.append(list(grid)) or None
+            gen._try_generate()
+            assert got, f"failed to generate for n={n}, trans={trans}"
+            grid = got[0]
+            assert_board_valid("".join(ALPHABET[v] for v in grid), n)
+            # Check double-mirror symmetry within the first sub-board.
+            sub = [grid[r * n + c] for r in range(sub_r) for c in range(sub_c)]
+            for mirror in (
+                lambda r, c: (r, sub_c - 1 - c),
+                lambda r, c: (sub_r - 1 - r, c),
+            ):
+                label_map = {}
+                used_dst = set()
+                for r in range(sub_r):
+                    for c in range(sub_c):
+                        mr, mc = mirror(r, c)
+                        src = sub[r * sub_c + c]
+                        dst = sub[mr * sub_c + mc]
+                        if src not in label_map:
+                            assert dst not in used_dst
+                            label_map[src] = dst
+                            used_dst.add(dst)
+                        else:
+                            assert label_map[src] == dst
+
+
+
+class TestSymmetricGeneratorRound2Regressions:
+    """Regression tests for Round 2 SymmetricGenerator fixes."""
+
+    @pytest.mark.parametrize("n,trans", [(6, "vsplit"), (10, "vsplit"), (12, "quadrants")])
+    def test_mirror_even_cols_odd_k_generates_valid_boards(self, n, trans):
+        import random
+        random.seed(123)
+        gen = SymmetricGenerator(n, symmetry_type="mirror", translation_type=trans)
+        for _ in range(10):
+            got = []
+            gen._make_result = lambda grid, *a, **k: got.append(list(grid)) or None
+            gen._try_generate()
+            assert got, f"mirror failed for n={n}, trans={trans}"
+            assert_board_valid("".join(ALPHABET[v] for v in got[0]), n)
+
+    @pytest.mark.parametrize("n,sym,trans", [
+        (12, "double_mirror", "quadrants"),
+        (20, "double_mirror", "quadrants"),
+        (12, "double_diagonal", "quadrants"),
+        (8, "double_diagonal", "quadrants"),
+        (7, "rot_90", "none"),
+        (8, "rot_90", "quadrants"),
+        (12, "rot_90", "quadrants"),
+    ])
+    def test_ungeneratable_combos_rejected_by_validate(self, n, sym, trans):
+        with pytest.raises(ValueError):
+            SymmetricGenerator(n, symmetry_type=sym, translation_type=trans)
+
+    def test_double_diagonal_odd_n_seeds_all_diagonal_fixed_points(self):
+        import random
+        from symmetric_generator import _RectContext
+        random.seed(7)
+        ctx = _RectContext(9, 9, 9, "double_diagonal")
+        for _ in range(50):
+            grid = [None] * 81
+            count = ctx.decide_straddle_count()
+            ctx.place_straddle_seeds(grid, count)
+            for i in range(9):
+                assert grid[i * 9 + i] is not None
+                assert grid[i * 9 + (8 - i)] is not None
+
+    @pytest.mark.parametrize("n", [8, 9])
+    def test_rot_180_leaves_room_for_regular_seeds(self, n):
+        import random
+        from symmetric_generator import _RectContext
+        random.seed(99)
+        ctx = _RectContext(n, n, n, "rot_180")
+        for _ in range(50):
+            count = ctx.decide_straddle_count()
+            grid = [None] * (n * n)
+            used = ctx.place_straddle_seeds(grid, count)
+            assert grid.count(None) >= n - used

@@ -162,22 +162,34 @@ export function applyRenderer(GameClass) {
         continue;
       }
       cell.className = 'cell';
-
-      // Synchronize hover state across boards on pointer devices.
-      if (window.matchMedia('(pointer: fine)').matches) {
-        cell.addEventListener('pointerenter', () => {
-          if (this.isDragging) return;
-          this._setHoverSync(i, true);
-        });
-        cell.addEventListener('pointerleave', () => {
-          this._setHoverSync(i, false);
-        });
-      }
-
       grid.appendChild(cell);
     }
 
+    // Synchronize hover state across boards on pointer devices (delegated on
+    // grid instead of attaching per-cell closures).
+    if (window.matchMedia('(pointer: fine)').matches) {
+      let hoveredIdx = null;
+      grid.addEventListener('pointerover', (e) => {
+        if (this.isDragging) return;
+        const cell = e.target.closest('.cell');
+        if (!cell || cell.classList.contains('cell--void')) return;
+        const idx = parseInt(cell.dataset.index, 10);
+        if (idx === hoveredIdx) return;
+        if (hoveredIdx !== null) this._setHoverSync(hoveredIdx, false);
+        hoveredIdx = idx;
+        this._setHoverSync(idx, true);
+      });
+      grid.addEventListener('pointerout', (e) => {
+        if (hoveredIdx === null) return;
+        const nextCell = e.relatedTarget?.closest?.('.cell');
+        if (nextCell && grid.contains(nextCell) && parseInt(nextCell.dataset.index, 10) === hoveredIdx) return;
+        this._setHoverSync(hoveredIdx, false);
+        hoveredIdx = null;
+      });
+    }
+
     grid.onpointerdown = (e) => {
+      if (e.button !== 0 && e.button !== 2) return;
       const cell = e.target.closest('.cell');
       if (!cell) return;
       e.preventDefault();
@@ -418,9 +430,11 @@ export function applyRenderer(GameClass) {
   p._renderHighlights = function () {
     if (!this._allCells || !this.highlights) return;
     const { CELL, HIGHLIGHT_COLORS, HIGHLIGHT_TEXTURES, markColor, markTexture } = this._constants;
+    const show = this._highlightsEnabled() && !this._hintShowing && !this._marksHidden;
+    if (!show && !this._hasRenderedHighlights) return;
     const colorClasses = HIGHLIGHT_COLORS.map(name => `cell-hl-${name}`);
     const texClasses = HIGHLIGHT_TEXTURES.map(name => `cell-tx-${name}`);
-    const show = this._highlightsEnabled() && !this._hintShowing && !this._marksHidden;
+    let anyShown = false;
     this._allCells.forEach(cell => {
       cell.classList.remove(...colorClasses, ...texClasses);
       const idx = cell.dataset.index;
@@ -428,9 +442,28 @@ export function applyRenderer(GameClass) {
       const mark = this.highlights[idx];
       const color = markColor(mark);
       const texture = markTexture(mark);
+      if (color != null) { cell.classList.add(colorClasses[color]); anyShown = true; }
+      if (texture != null) { cell.classList.add(texClasses[texture]); anyShown = true; }
+    });
+    this._hasRenderedHighlights = anyShown;
+  };
+
+  p._renderHighlightForIndex = function (idx) {
+    if (!this.highlights) return;
+    const { CELL, HIGHLIGHT_COLORS, HIGHLIGHT_TEXTURES, markColor, markTexture } = this._constants;
+    const show = this._highlightsEnabled() && !this._hintShowing && !this._marksHidden;
+    if (!show && !this._hasRenderedHighlights) return;
+    const colorClasses = HIGHLIGHT_COLORS.map(name => `cell-hl-${name}`);
+    const texClasses = HIGHLIGHT_TEXTURES.map(name => `cell-tx-${name}`);
+    const mark = this.highlights[idx];
+    const color = show && this.state[idx] === CELL.NONE ? markColor(mark) : null;
+    const texture = show && this.state[idx] === CELL.NONE ? markTexture(mark) : null;
+    this._getCellsByIndex(idx).forEach(cell => {
+      cell.classList.remove(...colorClasses, ...texClasses);
       if (color != null) cell.classList.add(colorClasses[color]);
       if (texture != null) cell.classList.add(texClasses[texture]);
     });
+    if (color != null || texture != null) this._hasRenderedHighlights = true;
   };
 
   // Build the palette bar: a first row with the "Dots & stars" mode button,
@@ -946,7 +979,9 @@ export function applyRenderer(GameClass) {
     tabs.setAttribute('aria-hidden', isTabNeeded ? 'false' : 'true');
 
     if (isTabNeeded) {
-      this._showBoard(this._activeTabBoard ?? 1);
+      const total = this.regions.length;
+      const initial = (this._activeTabBoard >= 1 && this._activeTabBoard <= total) ? this._activeTabBoard : 1;
+      this._showBoard(initial);
     } else {
       document.querySelectorAll('.board-container').forEach(el => {
         el.classList.remove('tab-visible');
@@ -1059,7 +1094,6 @@ export function applyRenderer(GameClass) {
 
     const wrapperStyle = getComputedStyle(wrapper);
     const colGap = parseFloat(wrapperStyle.columnGap) || 0;
-    const rowGap = parseFloat(wrapperStyle.rowGap) || 0;
     const availableWidth = wrapper.clientWidth;
 
     const bottomControls = document.getElementById('controls-bottom');
@@ -1151,15 +1185,16 @@ export function applyRenderer(GameClass) {
   };
 
   p._showBoard = function (boardNum) {
-    this._activeTabBoard = boardNum;
+    const total = this.regions ? this.regions.length : 2;
+    const clamped = (boardNum >= 1 && boardNum <= total) ? boardNum : 1;
+    this._activeTabBoard = clamped;
     document.querySelectorAll('.board-container').forEach((el, i) => {
-      const isVisible = (i + 1) === boardNum;
+      const isVisible = (i + 1) === clamped;
       el.classList.toggle('tab-visible', isVisible);
     });
     const swapBtn = document.getElementById('board-swap-btn');
     if (swapBtn) {
-      const total = this.regions ? this.regions.length : 2;
-      const targetBoard = (boardNum % total) + 1;
+      const targetBoard = (clamped % total) + 1;
       swapBtn.textContent = `Swap to Board ${targetBoard}`;
       swapBtn.classList.remove('board-tab--hint-flag');
     }

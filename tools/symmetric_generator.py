@@ -440,12 +440,12 @@ class _RectContext:
 
         elif self.sym_type == 'mirror':
             # Axis is the vertical midline of the sub-board (cols dimension).
-            if C % 2 == 1:
-                # Odd cols: middle column is all fixed points; must be fully seeded.
-                return random.choice(range(1, K + 1, 2))
-            else:
-                # Even cols: no fixed points; straddle pairs span adjacent mid cols.
-                return random.choice(range(0, K + 1, 2))
+            # Odd cols: middle column is all fixed points, so at least 1 straddle
+            # region is required. Regular seeds come in pairs, so (K - i) must be
+            # even, and at most R distinct rows can hold straddle seeds.
+            min_i = 1 if C % 2 == 1 else 0
+            valid = [i for i in range(min_i, min(K, R) + 1) if (K - i) % 2 == 0]
+            return random.choice(valid) if valid else None
 
         elif self.sym_type == 'diagonal':
             # Square boards only; axis is the main diagonal.
@@ -463,27 +463,51 @@ class _RectContext:
             return random.choice(valid)
 
         elif self.sym_type == 'double_diagonal':
-            valid = [i for i in range(3, K + 1) if (K - i) % 4 == 0]
+            if R % 2 == 0:
+                valid = [i for i in range(4, min(K, 2 * R) + 1, 2) if (K - i) % 4 == 0]
+            else:
+                valid = [i for i in range(3, K + 1, 2) if (K - i) % 4 == 0]
             if not valid:
                 return None
             return random.choice(valid)
 
         elif self.sym_type == 'double_mirror':
-            return random.choice([i for i in range(K + 1) if (K - i) % 4 == 0])
+            both_even = (R % 2 == 0 and C % 2 == 0)
+            both_odd = (R % 2 == 1 and C % 2 == 1)
+            min_i = 0 if both_even else 1
+            max_i = R + C - 2 if both_even else (R + C - 1)
+            valid = [
+                i for i in range(min_i, min(K, max_i) + 1)
+                if (K - i) % 4 == 0
+                and (not both_even or i % 2 == 0)
+                and (not both_odd or i % 2 == 1)
+            ]
+            return random.choice(valid) if valid else None
 
         elif self.sym_type == 'rot_90':
             count = K % 4
+            if R % 2 == 1 and count == 0:
+                return None
             if count > K // 2 - 1:
                 return None
             return count
 
         elif self.sym_type == 'rot_180':
             is_odd = (R % 2 != 0)
+            min_count = 1 if is_odd else 0
             max_possible = min(R // 2, C // 2) + (1 if is_odd else 0)
             max_possible = min(max_possible, K)
-            # (K - i) must be even so regular seeds can be placed in pairs
-            valid_counts = [i for i in range(max_possible + 1) if (K - i) % 2 == 0]
-            return random.choice(valid_counts) if valid_counts else 0
+            # (K - i) must be even so regular seeds can be placed in pairs, and
+            # i rings must leave at least (K - i) unfilled cells for regular seeds.
+            valid_counts = []
+            for i in range(min_count, max_possible + 1):
+                if (K - i) % 2 != 0:
+                    continue
+                span = 0 if i == 0 else (2 * i - 1 if is_odd else 2 * i)
+                unfilled = R * C - min(R, span) * min(C, span)
+                if unfilled >= K - i:
+                    valid_counts.append(i)
+            return random.choice(valid_counts) if valid_counts else None
 
         return 0
 
@@ -626,10 +650,13 @@ class _RectContext:
 
                 # Grow the centre from the shared cell outward along each
                 # axis, leaving >= 1 cell per wing segment on each side.
+                # When a diagonal gets 0 wing segments, the centre region must
+                # cover the entire diagonal so no diagonal fixed point is left
+                # unseeded.
                 max_arm_main = (n - 1 - main_wing_segs) // 2
                 max_arm_anti = (n - 1 - anti_wing_segs) // 2
-                arm_main = random.randint(0, max_arm_main)
-                arm_anti = random.randint(0, max_arm_anti)
+                arm_main = max_arm_main if main_wing_segs == 0 else random.randint(0, max_arm_main)
+                arm_anti = max_arm_anti if anti_wing_segs == 0 else random.randint(0, max_arm_anti)
 
                 center_label = label_offset + labels_used
                 labels_used += 1
@@ -683,11 +710,10 @@ class _RectContext:
                     for r2, c2 in orbit['mirror']:
                         grid[self.idx(r2, c2)] = label_offset + labels_used
                     labels_used += 1
-            else:
-                # Odd rows or cols: middle row/column are all fixed points.
-                mid = R // 2  # for the vertical axis (odd cols)
+            elif R % 2 == 1 and C % 2 == 1:
+                # Odd rows and odd cols: both middle row and middle col are fixed points.
                 v_count = random.choice(
-                    [i for i in range(1, count + 1, 2) if (count - i + 1) <= C])
+                    [i for i in range(1, min(count, R) + 1, 2) if (count - i + 1) <= C])
                 h_count = count - v_count + 1
 
                 def get_palindromic_partition(total_len, num_segments):
@@ -721,6 +747,61 @@ class _RectContext:
                     if i != len(h_parts) // 2:
                         labels_used += 1
                     curr_c += size
+            else:
+                # Mixed parity (one dimension odd, one even): only the odd
+                # dimension has a fixed-point midline (partitioned palindromically
+                # across the even dimension); the even dimension's midline lies
+                # between mid-1 and mid and admits mirror pairs of 2-cell bridges.
+                def get_even_len_palindromic_partition(even_len, num_segments):
+                    if num_segments == 1:
+                        return [even_len]
+                    half = num_segments // 2
+                    if num_segments % 2 == 1:
+                        # Central segment has even length >= 2 straddling the midline.
+                        cuts = sorted(random.sample(range(1, even_len // 2), half))
+                        outer = [cuts[0]] + [cuts[i] - cuts[i - 1] for i in range(1, half)]
+                        centre = even_len - 2 * sum(outer)
+                        return outer + [centre] + outer[::-1]
+                    if half == 1:
+                        return [even_len // 2, even_len // 2]
+                    cuts = sorted(random.sample(range(1, even_len // 2), half - 1))
+                    outer = [cuts[0]] + [cuts[i] - cuts[i - 1] for i in range(1, half - 1)] + [even_len // 2 - cuts[-1]]
+                    return outer + outer[::-1]
+
+                if R % 2 == 1:  # odd rows (fixed row mid_r), even cols
+                    pair_choices = [vp for vp in range(mid_r + 1) if 1 <= count - 2 * vp <= C]
+                    v_pairs = random.choice(pair_choices)
+                    h_count = count - 2 * v_pairs
+                    curr_c = 0
+                    for size in get_even_len_palindromic_partition(C, h_count):
+                        label = label_offset + labels_used
+                        for c2 in range(curr_c, curr_c + size):
+                            grid[self.idx(mid_r, c2)] = label
+                        labels_used += 1
+                        curr_c += size
+                    for r2 in random.sample(range(mid_r), v_pairs):
+                        for r_side in (r2, R - 1 - r2):
+                            label = label_offset + labels_used
+                            grid[self.idx(r_side, mid_c - 1)] = label
+                            grid[self.idx(r_side, mid_c)] = label
+                            labels_used += 1
+                else:  # even rows, odd cols (fixed col mid_c)
+                    pair_choices = [hp for hp in range(mid_c + 1) if 1 <= count - 2 * hp <= R]
+                    h_pairs = random.choice(pair_choices)
+                    v_count = count - 2 * h_pairs
+                    curr_r = 0
+                    for size in get_even_len_palindromic_partition(R, v_count):
+                        label = label_offset + labels_used
+                        for r2 in range(curr_r, curr_r + size):
+                            grid[self.idx(r2, mid_c)] = label
+                        labels_used += 1
+                        curr_r += size
+                    for c2 in random.sample(range(mid_c), h_pairs):
+                        for c_side in (c2, C - 1 - c2):
+                            label = label_offset + labels_used
+                            grid[self.idx(mid_r - 1, c_side)] = label
+                            grid[self.idx(mid_r, c_side)] = label
+                            labels_used += 1
 
         elif self.sym_type == 'rot_90':
             # Concentric square rings centred on the (square) sub-board.
@@ -1171,13 +1252,14 @@ class SymmetricGenerator(Generator):
                 # 'octo': N=8 needs a non-empty allowlist; any other odd
                 # N >= 5 needs at least one valid axis-region combo (see
                 # _octo_feasible_combos -- reduces to N % 4 == 1).
-                octo_via_allowlist = (n == 8 and _ALLOWLISTS.get('octo'))
-                octo_via_procedural = _octo_feasible_combos(n, n)
+                octo_via_allowlist = (n == 8 and stars_per_unit == 1 and _ALLOWLISTS.get('octo'))
+                octo_via_procedural = _octo_feasible_combos(n, n, stars_per_unit)
                 if not (octo_via_allowlist or octo_via_procedural):
                     eligible = [s for s in eligible if s != 'octo']
-                # 'rot_90' on N=8 uses an allowlist; exclude if allowlist is empty.
-                if n == 8 and not _ALLOWLISTS.get('rot_90'):
+                # 'rot_90' on N=8 (1-star) uses an allowlist; exclude if empty.
+                if n == 8 and stars_per_unit == 1 and not _ALLOWLISTS.get('rot_90'):
                     eligible = [s for s in eligible if s != 'rot_90']
+                eligible = [s for s in eligible if self._is_valid_combo(n, s, translation_type, stars_per_unit)]
                 self.sym_type = random.choice(eligible)
             else:
                 # Exclude square-only symmetries for rectangular sub-board modes.
@@ -1186,7 +1268,8 @@ class SymmetricGenerator(Generator):
                 eligible = [s for s in _VALID_SYMMETRIES
                             if s != 'none'
                             and s != 'octo'  # octo never allows translation
-                            and (sq_ok or s not in _SQUARE_ONLY_SYMMETRIES)]
+                            and (sq_ok or s not in _SQUARE_ONLY_SYMMETRIES)
+                            and self._is_valid_combo(n, s, translation_type, stars_per_unit)]
                 self.sym_type = random.choice(eligible)
         else:
             if symmetry_type not in _VALID_SYMMETRIES:
@@ -1205,10 +1288,10 @@ class SymmetricGenerator(Generator):
         self.trans_type = translation_type
 
         # ── Cross-validate ────────────────────────────────────────────────────
-        self._validate(n, self.sym_type, self.trans_type)
+        self._validate(n, self.sym_type, self.trans_type, self.stars_per_unit)
 
     @staticmethod
-    def _validate(n, sym_type, trans_type):
+    def _validate(n, sym_type, trans_type, stars_per_unit=1):
         """Raises ValueError for any incompatible (n, sym_type, trans_type) triple."""
 
         # Divisibility requirements by translation type.
@@ -1266,13 +1349,32 @@ class SymmetricGenerator(Generator):
                     f"symmetry_type='octo' does not support translation "
                     f"(got translation_type={trans_type!r})."
                 )
-            if n != 8 and not _octo_feasible_combos(n, n):
+            if not (n == 8 and stars_per_unit == 1) and not _octo_feasible_combos(n, n, stars_per_unit):
                 raise ValueError(
                     f"symmetry_type='octo' is only supported for N=8 (allowlist) "
                     f"or an odd N >= 5 with a valid axis-region combo -- N={n} has "
                     f"neither (procedural generation needs N % 4 == 1: N=5, 9, 13, "
                     f"17, ...)."
                 )
+        elif sym_type != 'none':
+            uses_rot90_allowlist = (sym_type == 'rot_90' and trans_type == 'none' and n == 8 and stars_per_unit == 1)
+            if not uses_rot90_allowlist:
+                sub_rows, sub_cols, sub_k = _sub_board_shape(n, trans_type)
+                ctx = _RectContext(sub_rows, sub_cols, sub_k, sym_type, stars_per_unit=stars_per_unit)
+                if ctx.decide_straddle_count() is None:
+                    raise ValueError(
+                        f"symmetry_type={sym_type!r} with translation_type={trans_type!r} "
+                        f"has no valid straddle count for N={n} "
+                        f"(sub-board {sub_rows}x{sub_cols}, {sub_k} regions)."
+                    )
+
+    @classmethod
+    def _is_valid_combo(cls, n, sym_type, trans_type, stars_per_unit=1):
+        try:
+            cls._validate(n, sym_type, trans_type, stars_per_unit)
+            return True
+        except ValueError:
+            return False
 
     # ── Wrappers (delegate to _RectContext) ────────────────────────────────────
     # get_orbit() is used directly by test_generators.py.
@@ -1322,8 +1424,8 @@ class SymmetricGenerator(Generator):
         # (odd, >= 5) goes through the procedural ctx.try_fill() path
         # below like every other symmetry type.
         use_allowlist = (
-            (self.sym_type == 'rot_90' and self.n == 8) or
-            (self.sym_type == 'octo' and self.n == 8)
+            (self.sym_type == 'rot_90' and self.n == 8 and self.stars_per_unit == 1) or
+            (self.sym_type == 'octo' and self.n == 8 and self.stars_per_unit == 1)
         )
         if use_allowlist:
             return self._try_generate_from_allowlist()

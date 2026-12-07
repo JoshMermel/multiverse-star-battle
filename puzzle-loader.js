@@ -143,8 +143,9 @@ export function applyPuzzleLoader(GameClass) {
 
   // Load a category by ID and target puzzle index.
   p.loadCategory = async function (catId, targetPuz = 1) {
+    const token = (this._loadToken = (this._loadToken || 0) + 1);
     if (this.isDailyCategory(catId)) {
-      await this.loadDailyCategory(targetPuz);
+      await this.loadDailyCategory(targetPuz, token);
       return;
     }
 
@@ -152,26 +153,32 @@ export function applyPuzzleLoader(GameClass) {
     const countLabel = document.getElementById('puzzle-count-label');
 
     if (!this.puzzleCache.has(catId)) {
-      this.puzzleCache.set(catId, this.parseCsv(await fetchCsvText(`data/${catId}.csv`)));
+      const parsed = this.parseCsv(await fetchCsvText(`data/${catId}.csv`));
+      if (parsed.length === 0) throw new Error(`Category ${catId} has no puzzles`);
+      this.puzzleCache.set(catId, parsed);
     }
-    this.loadedPuzzles = this.puzzleCache.get(catId);
-    const total = this.loadedPuzzles.length;
+    if (this._loadToken !== token) return;
 
+    const puzzles = this.puzzleCache.get(catId);
+    const total = puzzles.length;
+    if (total === 0) throw new Error(`Category ${catId} has no puzzles`);
+    const clampedPuz = Math.max(1, Math.min(targetPuz, total));
+
+    await this.loadPuzzle(puzzles[clampedPuz - 1], catId, token);
+    if (this._loadToken !== token) return;
+
+    this.loadedPuzzles = puzzles;
     puzInput.max = total;
     countLabel.textContent = `of ${total}`;
-
-    const clampedPuz = Math.max(1, Math.min(targetPuz, total));
     puzInput.value = clampedPuz;
     // Tracked separately from puzInput.value -- see its own comment
     // (stepPuzzle, input.js) for why the box's live text isn't a safe
     // stand-in for "the puzzle actually on screen".
     this.currentPuzzleNum = clampedPuz;
-
-    await this.loadPuzzle(this.loadedPuzzles[clampedPuz - 1], catId);
   };
 
   // Load today's daily puzzles from all tiers (including expert on Sundays).
-  p.loadDailyCategory = async function (targetSlot = 1) {
+  p.loadDailyCategory = async function (targetSlot = 1, token = (this._loadToken = (this._loadToken || 0) + 1)) {
     // Keyed by date (not a fixed 'daily' key) so a tab left open across
     // midnight fetches fresh puzzles instead of reusing yesterday's cache.
     const cacheKey = `daily_${this._getBostonDateStr()}`;
@@ -203,6 +210,7 @@ export function applyPuzzleLoader(GameClass) {
 
       this.puzzleCache.set(cacheKey, dailyPuzzles);
     }
+    if (this._loadToken !== token) return;
 
     this.loadedPuzzles = this.puzzleCache.get(cacheKey);
     const total = this.loadedPuzzles.length;
@@ -214,11 +222,11 @@ export function applyPuzzleLoader(GameClass) {
     this.currentPuzzleNum = clampedSlot;
     document.getElementById('puzzle-count-label').textContent = `of ${total}`;
 
-    await this._loadDailyPuzzleBySlot(clampedSlot);
+    await this._loadDailyPuzzleBySlot(clampedSlot, token);
   };
 
-  p._loadDailyPuzzleBySlot = async function (slot) {
+  p._loadDailyPuzzleBySlot = async function (slot, token) {
     const puzzle = this.loadedPuzzles[slot - 1];
-    await this.loadPuzzle(puzzle, 'daily');
+    await this.loadPuzzle(puzzle, 'daily', token);
   };
 }

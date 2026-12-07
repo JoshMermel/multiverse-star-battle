@@ -182,7 +182,7 @@ application made during the solve.
 | **Expert**      | 3-disjoint sets; cross-board region pinning; partial overlap; half-lookahead |
 | **Grandmaster** | Full lookahead 1–3 stages deep |
 
-For details on these inferences, see how_to_solve.md.
+For details on these inferences, see [`how_to_solve.md`](how_to_solve.md) (1★) and [`how_to_solve2.md`](how_to_solve2.md) (2★+), and [`design.md`](design.md) for difficulty philosophy and design notes. All guide diagrams in `images/*.svg` are generated directly from the armory books via `node tools/render_guide_images.mjs`.
 
 Puzzles that the scorer cannot fully solve are marked `UNSOLVED`.
 
@@ -206,8 +206,7 @@ Nothing touches `data/` until you `--promote`, and promotion refuses to overwrit
 shows, per book and tier, what was picked, how many candidates the pool had, and any shortfall.
 
 The full guide (recipe format, groups and bonus rows, how to rescore pools and top them up with newly generated puzzles, and the
-supporting scripts) is in [`tools/books/README.md`](tools/books/README.md); open work is tracked in
-[`tools/books/TODO.md`](tools/books/TODO.md).
+supporting scripts) is in [`tools/books/README.md`](tools/books/README.md).
 
 ---
 

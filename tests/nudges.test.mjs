@@ -84,9 +84,23 @@ test('getNudge: tile outlines collapse to their band, or to the unit outline', (
   assert.equal(band.regionOutlines.length, solver.boardIndices.length);
   assert.deepEqual([...band.regionOutlines[0].indices].sort((a, b) => a - b),
     [...Array(2 * n).keys()].map(i => 3 * n + i));
-  // a lone tile does not line up in a band: keep the tile outline
-  const lone = solver.getNudge({ ruleKey: 'tileSingleEmpty', description: 'full', highlights: [], marks: [], tileOutlines: [tiles[0]] });
+  // a lone tile does not line up in a band: keep the tile outline, recolored neutral blue
+  const lone = solver.getNudge({ ruleKey: 'tileSingleEmpty', description: 'full', highlights: [], marks: [], tileOutlines: [{ ...tiles[0], color: 'pink' }] });
   assert.equal(lone.tileOutlines.length, 1);
+  assert.equal(lone.tileOutlines[0].color, 'blue');
+  // lookahead with a broken-unit regionOutline outlines the test cell, not the broken unit
+  const lookBroken = solver.getNudge({
+    ruleKey: 'lookaheadDots', description: 'full', boardIdx: undefined,
+    regionOutlines: [{ indices: [0, 1, 2, 3, 4, 5, 6, 7], color: 'blue', boardIdx: 0 }],
+    highlights: [], marks: [{ idx: 18, color: HINT_COLOR.TARGET }],
+  });
+  assert.ok(lookBroken.regionOutlines.every(o => o.indices.length === 1 && o.indices[0] === 18));
+  // symmetry deduction with no non-answer sources skips the nudge rather than leaking answers
+  const symDed = solver.getNudge({
+    ruleKey: 'symmetryDeduction', description: 'full', boardIdx: undefined,
+    highlights: [], marks: [{ idx: 9, color: HINT_COLOR.TARGET }],
+  });
+  assert.equal(symDed, null);
   // region/line outline present: tiles are dropped
   const withUnit = solver.getNudge({
     ruleKey: 'regionTileStar', description: 'full', highlights: [], marks: [], tileOutlines: tiles,
@@ -136,3 +150,36 @@ for (const book of ['8x8_beginner', '9x9_medium', '14x14_2star_beginner']) {
     assert.ok(nudged > 0, 'at least one hint in the solve was nudged');
   });
 }
+
+
+test('getNudge anchors boardIdx when a cross-board hint strips to one board', () => {
+  const game = gameFrom('8x8_beginner');
+  const solver = new PuzzleSolver(game);
+  const nudge = solver.getNudge({
+    ruleKey: 'crossBoardRegionAlgebra',
+    boardIdx: undefined,
+    description: 'test',
+    highlights: [],
+    marks: [{ idx: 0, color: HINT_COLOR.TARGET }],
+    regionOutlines: [
+      { indices: [0, 1], color: 'blue', boardIdx: 0 },
+      { indices: [2, 3], color: 'brown', boardIdx: 1 },
+    ],
+  });
+  // When both boards survive in regionOutlines, boardIdx stays undefined.
+  assert.equal(nudge.boardIdx, undefined);
+
+  // When only one board survives (e.g. a hint whose outlines all land on board 1),
+  // boardIdx anchors to that board so tab mode does not stay on an unrelated blank board.
+  const singleOutlineNudge = solver.getNudge({
+    ruleKey: 'regionAlgebra',
+    boardIdx: undefined,
+    description: 'test',
+    highlights: [],
+    marks: [{ idx: 0, color: HINT_COLOR.TARGET }],
+    regionOutlines: [
+      { indices: [0, 1], color: 'blue', boardIdx: 1 },
+    ],
+  });
+  assert.equal(singleOutlineNudge.boardIdx, 1);
+});

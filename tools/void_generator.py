@@ -101,16 +101,23 @@ class VoidGenerator(Generator):
             available_orbits = list(self.orbits)
             random.shuffle(available_orbits)
 
+            max_voids = self.n * self.n - self.n
             for orbit in available_orbits:
                 if len(current_voids) >= self.n_voids:
                     break
+                if len(current_voids) + len(orbit) > max_voids:
+                    continue
                 current_voids.update(orbit)
 
-            # --- Skip known bad structural configurations ---
-            if any(bad_set.issubset(current_voids) for bad_set in self._BAD_SETS):
+            if len(current_voids) < self.n_voids:
                 continue
-            if self._CENTER_FENCE.issubset(current_voids) and 40 not in current_voids:
-                continue
+
+            # --- Skip known bad structural configurations (9x9-specific indices) ---
+            if self.n == 9:
+                if any(bad_set.issubset(current_voids) for bad_set in self._BAD_SETS):
+                    continue
+                if self._CENTER_FENCE.issubset(current_voids) and 40 not in current_voids:
+                    continue
 
             return current_voids
 

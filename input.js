@@ -5,6 +5,36 @@ import { safeStorage } from './safe-storage.js';
 import { parseChangelog, unseenSections, renderMarkdown } from './changelog.js';
 import { setupOfflineDownload } from './offline.js';
 
+// Compute jump pills for the browse modal:
+// - Multi-section books (> 1 tier section and > 60 puzzles): one pill per section header.
+// - Single-section (or untiered) books (> 100 puzzles): count-range pills
+//   (steps of 100 up to 600 puzzles, steps of 200 above 600).
+// - Smaller books: no jump bar.
+export function computeBrowseJumps(puzzles) {
+  if (!puzzles?.length) return [];
+  const sections = [];
+  let cur = null;
+  for (let i = 0; i < puzzles.length; i++) {
+    const tier = puzzles[i].tier || null;
+    if (tier && tier !== cur) {
+      cur = tier;
+      sections.push({ label: tier, index: i });
+    }
+  }
+  if (sections.length > 1 && puzzles.length > 60) {
+    return sections.map(s => ({ label: s.label, targetKind: 'section', index: s.index }));
+  }
+  if (puzzles.length > 100) {
+    const step = puzzles.length > 600 ? 200 : 100;
+    const jumps = [];
+    for (let k = 0; k < puzzles.length; k += step) {
+      jumps.push({ label: `${k + 1}–${Math.min(puzzles.length, k + step)}`, targetKind: 'tile', index: k });
+    }
+    return jumps;
+  }
+  return [];
+}
+
 export function applyInput(GameClass) {
   const p = GameClass.prototype;
 
@@ -50,7 +80,15 @@ export function applyInput(GameClass) {
     };
     accountModal.querySelectorAll('[data-choice]').forEach(btn => btn.onclick = () => answer(btn.dataset.choice));
     accountModal.addEventListener('click', e => { if (e.target === accountModal) answer('cancel'); });
-    document.addEventListener('keydown', e => { if (e.key === 'Escape') answer('cancel'); });
+    // Capture phase so this runs before #settings-modal's bubbling Escape
+    // handler (which is registered earlier by setupSettings).
+    document.addEventListener('keydown', e => {
+      if (e.key === 'Escape' && !accountModal.classList.contains('modal-hidden')) {
+        e.stopImmediatePropagation();
+        e.stopPropagation();
+        answer('cancel');
+      }
+    }, true);
 
     storageManager.setCallbacks({
       onAuthChange: (user) => {
@@ -208,6 +246,7 @@ export function applyInput(GameClass) {
           // stick around alongside the new ones, corrupting every cache
           // lookup (_getCellsByIndex/_allCells) until the next puzzle load.
           if (self.currentPuzzle && self.regions) {
+            self.clearHintUI();
             self._resetCellCache();
             self.regions.forEach((regionString, idx) => {
               const boardEl = document.getElementById(`board${idx + 1}`);
@@ -217,6 +256,7 @@ export function applyInput(GameClass) {
               }
             });
             self.updateVisuals();
+            self.validate({ suppressWinToast: true });
           }
         }
       },
@@ -288,7 +328,8 @@ export function applyInput(GameClass) {
     const setCellSizeSelection = (value) => {
       cellSizeButtons.forEach(btn => btn.setAttribute('aria-checked', String(btn.dataset.value === value)));
     };
-    setCellSizeSelection(safeStorage.getItem(CELL_SIZE_KEY) || 'large');
+    const savedCellSize = safeStorage.getItem(CELL_SIZE_KEY);
+    setCellSizeSelection(savedCellSize === 'compact' ? 'compact' : 'large');
     cellSizeButtons.forEach(btn => {
       btn.addEventListener('click', () => {
         safeStorage.setItem(CELL_SIZE_KEY, btn.dataset.value);
@@ -486,26 +527,48 @@ export function applyInput(GameClass) {
       }
     });
 
+    const findOption = (value) => Array.from(catSelect.options).find(o => o.value === value);
+    let loadingDepth = 0;
+    const withLoading = async (fn) => {
+      loadingDepth++;
+      this.setLoading(true);
+      try {
+        await fn();
+      } finally {
+        loadingDepth = Math.max(0, loadingDepth - 1);
+        if (loadingDepth === 0) this.setLoading(false);
+      }
+    };
+
     catSelect.onchange = async (e) => {
       const catId = e.target.value;
       if (!catId) return;
-      this.setLoading(true);
-      try {
-        await this.loadCategory(catId, e.detail?.targetPuz ?? 1);
-        // Shown after the load so it isn't replaced by the load's own toast.
-        if (e.detail?.notice) this.showToast(e.detail.notice, 'error', 4000);
-      } catch (err) {
-        this.showToast("Could not load category", "error");
-        console.error(err);
-      } finally {
-        this.setLoading(false);
-      }
+      await withLoading(async () => {
+        try {
+          await this.loadCategory(catId, e.detail?.targetPuz ?? 1);
+          // Shown after the load so it isn't replaced by the load's own toast.
+          if (e.detail?.notice) this.showToast(e.detail.notice, 'error', 4000);
+        } catch (err) {
+          // Restore the select & book-picker header so Prev/Next/Browse keep
+          // operating on the book that's actually still on screen.
+          if (this.currentCategoryId) {
+            const prevOpt = findOption(this.currentCategoryId);
+            if (prevOpt) {
+              catSelect.value = this.currentCategoryId;
+              const nameEl = document.getElementById('bpb-current-name');
+              if (nameEl) nameEl.textContent = prevOpt.textContent;
+            }
+          }
+          this.showToast("Could not load category", "error");
+          console.error(err);
+        }
+      });
     };
 
     this.commitPuzzleSelection = async () => {
       let val = parseInt(puzInput.value, 10);
       // Stay in custom CSV category if active.
-      const catId = (this.currentCategoryId && !catSelect.querySelector(`option[value="${this.currentCategoryId}"]`))
+      const catId = (this.currentCategoryId && !findOption(this.currentCategoryId))
         ? this.currentCategoryId
         : catSelect.value;
       if (isNaN(val)) val = 1;
@@ -515,15 +578,15 @@ export function applyInput(GameClass) {
       // differ for the "daily" category.
       if (this.currentCategoryId === catId && this.currentPuzzleNum === val) return;
 
-      this.setLoading(true);
-      try {
-        await this.loadCategory(catId, val);
-      } catch (err) {
-        this.showToast("Could not load puzzle", "error");
-        console.error(err);
-      } finally {
-        this.setLoading(false);
-      }
+      await withLoading(async () => {
+        try {
+          await this.loadCategory(catId, val);
+        } catch (err) {
+          puzInput.value = this.currentPuzzleNum || 1;
+          this.showToast("Could not load puzzle", "error");
+          console.error(err);
+        }
+      });
     };
 
     this.stepPuzzle = (delta) => {
@@ -613,13 +676,15 @@ export function applyInput(GameClass) {
 
   p.setupBrowseModal = function () {
     const { open, close } = this.setupModal('browse-modal');
+    this._closeBrowseModal = close;
 
     document.getElementById('browse-btn').onclick = () => {
       this._renderBrowseGrid();
       open();
     };
 
-    document.getElementById('browse-jump-btn').onclick = () => {
+    document.getElementById('browse-jump-btn').onclick = async () => {
+      await this._ensureBrowseIds();
       const firstUnsolved = this._findFirstUnsolvedPuzzleNum();
       if (firstUnsolved === null) {
         this.showToast("You've solved every puzzle in this book! 🎉", "success");
@@ -632,26 +697,38 @@ export function applyInput(GameClass) {
     };
   };
 
-  // Render list of puzzles in the browse modal grid.
-  p._renderBrowseGrid = async function () {
-    const { storageManager } = this._deps;
-    const grid = document.getElementById('browse-grid');
-    grid.innerHTML = '';
-
-    const puzzles = this.loadedPuzzles;
+  p._ensureBrowseIds = async function (puzzles = this.loadedPuzzles) {
     if (!puzzles?.length) return;
-
-    // Identify solved puzzles.
-    const solvedIds = new Set(storageManager.getSolvedList());
-
-    // Cache puzzle IDs.
     await Promise.all(puzzles.map(async (puz) => {
       if (!puz._cachedId) {
         puz._cachedId = await this.computePuzzleId(puz);
       }
     }));
+  };
 
+  // Render list of puzzles in the browse modal grid.
+  p._renderBrowseGrid = async function () {
+    const { storageManager } = this._deps;
+    const grid = document.getElementById('browse-grid');
+    const jumpsEl = document.getElementById('browse-jumps');
+    const renderToken = (this._browseRenderToken = (this._browseRenderToken || 0) + 1);
+    grid.innerHTML = '';
+    if (jumpsEl) {
+      jumpsEl.textContent = '';
+      jumpsEl.hidden = true;
+    }
+
+    const puzzles = this.loadedPuzzles;
+    if (!puzzles?.length) return;
+
+    // Cache puzzle IDs.
+    await this._ensureBrowseIds(puzzles);
+    if (this._browseRenderToken !== renderToken || this.loadedPuzzles !== puzzles) return;
+
+    // Identify solved puzzles.
+    const solvedIds = new Set(storageManager.getSolvedList());
     const currentId = this.currentPuzzleUniqueId;
+    grid.innerHTML = '';
 
     const solvedCount = puzzles.filter(puz => solvedIds.has(puz._cachedId)).length;
     const total = puzzles.length;
@@ -666,6 +743,9 @@ export function applyInput(GameClass) {
     }
 
     let currentTier = null;
+    const sectionByIdx = new Map();
+    const tileNodes = [];
+    const frag = document.createDocumentFragment();
     puzzles.forEach((puz, i) => {
       const num = i + 1;
 
@@ -675,13 +755,15 @@ export function applyInput(GameClass) {
         const header = document.createElement('div');
         header.className = 'browse-tier-header';
         header.textContent = puz.tier;
-        grid.appendChild(header);
+        frag.appendChild(header);
+        sectionByIdx.set(i, header);
       }
 
       const isSolved = solvedIds.has(puz._cachedId);
       const isInProgress = !isSolved && this._puzzleHasProgress(puz._cachedId);
 
       const tile = document.createElement('button');
+      tile.type = 'button';
       tile.className = 'browse-tile';
       tile.textContent = num;
       tile.setAttribute('aria-label',
@@ -692,18 +774,41 @@ export function applyInput(GameClass) {
       if (puz._cachedId === currentId) tile.classList.add('bt-current');
 
       tile.onclick = () => {
-        document.getElementById('browse-modal').classList.add('modal-hidden');
+        if (this._closeBrowseModal) this._closeBrowseModal();
+        else document.getElementById('browse-modal').classList.add('modal-hidden');
         const puzInput = document.getElementById('puzzle-input');
         puzInput.value = num;
         this.commitPuzzleSelection();
       };
 
-      grid.appendChild(tile);
+      frag.appendChild(tile);
+      tileNodes.push(tile);
     });
+    grid.appendChild(frag);
 
-    // Scroll active puzzle tile into view.
-    const currentTile = grid.querySelector('.bt-current');
-    if (currentTile) currentTile.scrollIntoView({ block: 'nearest' });
+    if (jumpsEl) {
+      const jumps = computeBrowseJumps(puzzles);
+      jumpsEl.textContent = '';
+      jumpsEl.hidden = jumps.length < 2;
+      for (const jt of jumps) {
+        const targetEl = jt.targetKind === 'section' ? sectionByIdx.get(jt.index) : tileNodes[jt.index];
+        if (!targetEl) continue;
+        const pill = document.createElement('button');
+        pill.type = 'button';
+        pill.className = 'browse-jump-pill';
+        pill.textContent = jt.label;
+        pill.addEventListener('click', () => targetEl.scrollIntoView({ behavior: 'smooth', block: 'start' }));
+        jumpsEl.appendChild(pill);
+      }
+    }
+
+    // Scroll active puzzle tile into view once laid out.
+    const scrollCurrent = () => {
+      const currentTile = grid.querySelector('.bt-current');
+      if (currentTile) currentTile.scrollIntoView({ block: 'nearest' });
+    };
+    if (typeof requestAnimationFrame === 'function') requestAnimationFrame(scrollCurrent);
+    else scrollCurrent();
   };
 
   // Whether a (not-yet-solved) puzzle has any player-made marks saved for
@@ -737,7 +842,7 @@ export function applyInput(GameClass) {
     catSelect.value = catId;
     const targetPuz = this._getRememberedPuzzleNum(catId);
     catSelect.dispatchEvent(new CustomEvent('change', { detail: { targetPuz } }));
-    const opt = catSelect.querySelector(`option[value="${catId}"]`);
+    const opt = Array.from(catSelect.options).find(o => o.value === catId);
     if (opt) currentNameEl.textContent = opt.textContent;
   };
 
@@ -776,17 +881,21 @@ export function applyInput(GameClass) {
     const openModal = () => { rawOpenModal(); renderGroups(); };
     openBtn.onclick = openModal;
 
+    const makeSpan = (className, text) => {
+      const el = document.createElement('span');
+      el.className = className;
+      el.textContent = text;
+      return el;
+    };
+
     const makeGroupCard = (name, icon, sub, desc, active, starsBadgeText) => {
       const card = document.createElement('button');
       card.className = 'bp-group-card' + (active ? ' bp-active' : '');
-      const starsBadgeHtml = starsBadgeText ? `<span class="bp-card-stars-badge">${starsBadgeText}</span>` : '';
-      card.innerHTML = `
-        ${starsBadgeHtml}
-        <span class="bp-icon">${icon}</span>
-        <span class="bp-group-name">${name}</span>
-        ${sub ? `<span class="bp-group-sub">${sub}</span>` : ''}
-        ${desc ? `<span class="bp-group-desc">${desc}</span>` : ''}
-      `;
+      if (starsBadgeText) card.appendChild(makeSpan('bp-card-stars-badge', starsBadgeText));
+      card.appendChild(makeSpan('bp-icon', icon));
+      card.appendChild(makeSpan('bp-group-name', name));
+      if (sub) card.appendChild(makeSpan('bp-group-sub', sub));
+      if (desc) card.appendChild(makeSpan('bp-group-desc', desc));
       return card;
     };
 
@@ -859,13 +968,14 @@ export function applyInput(GameClass) {
         const desc = catDesc(cat.id);
         const stars = catStars(cat.id);
         btn.className = 'bp-diff-btn' + (isSelected ? ' bp-selected' : '');
-        btn.innerHTML = `
-          <span class="bp-diff-label">
-            <span class="bp-diff-name">${cat.label} <span class="bp-diff-stars-badge">${'★'.repeat(stars)}</span></span>
-            ${desc ? `<span class="bp-diff-desc">${desc}</span>` : ''}
-          </span>
-          <span class="bp-diff-arrow">${isSelected ? '✓' : '›'}</span>
-        `;
+        const labelSpan = document.createElement('span');
+        labelSpan.className = 'bp-diff-label';
+        const nameSpan = document.createElement('span');
+        nameSpan.className = 'bp-diff-name';
+        nameSpan.append(document.createTextNode(`${cat.label} `), makeSpan('bp-diff-stars-badge', '★'.repeat(stars)));
+        labelSpan.appendChild(nameSpan);
+        if (desc) labelSpan.appendChild(makeSpan('bp-diff-desc', desc));
+        btn.append(labelSpan, makeSpan('bp-diff-arrow', isSelected ? '✓' : '›'));
         btn.onclick = () => selectCategory(cat.id);
         list.appendChild(btn);
       });
@@ -956,9 +1066,11 @@ export function applyInput(GameClass) {
 
     const selectCategory = (catId) => { closeModal(); this.selectCategory(catId); };
 
+    const findOption = (value) => Array.from(catSelect.options).find(o => o.value === value);
+
     // Update button label on select changes.
     catSelect.addEventListener('change', () => {
-      const opt = catSelect.querySelector(`option[value="${catSelect.value}"]`);
+      const opt = findOption(catSelect.value);
       if (opt) currentNameEl.textContent = opt.textContent;
     });
 
@@ -971,7 +1083,7 @@ export function applyInput(GameClass) {
     const observer = new MutationObserver(() => {
       if (catSelect.options.length > 0) {
         observer.disconnect();
-        const opt = catSelect.querySelector(`option[value="${catSelect.value}"]`);
+        const opt = findOption(catSelect.value);
         if (opt) currentNameEl.textContent = opt.textContent;
       }
     });

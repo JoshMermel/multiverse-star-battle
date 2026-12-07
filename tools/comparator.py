@@ -108,9 +108,8 @@ class Comparator(ABC):
         # 2. Mandatory Canonicalization — each board independently
         final_boards = [canonical_relabel(b) for b in final_boards]
 
-        if self._deduper.is_duplicate(final_boards, self.n):
+        if not self._deduper.add_if_new(final_boards, self.n):
             return
-        self._deduper.register(final_boards, self.n)
 
         row = {'name': name, 'N': self.n}
         for i, b in enumerate(final_boards, start=1):

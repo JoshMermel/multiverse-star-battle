@@ -121,11 +121,6 @@ export class PuzzleSolver {
     this.lastStateString  = null;
     this.currentHintType  = null;
     this.currentHintIndex = 0;
-    // Index into the current rule list of the rule that matched last time
-    // for the current board state -- lets getHint() resume scanning there
-    // instead of re-running every earlier (already-known-empty) rule on
-    // every click. See getHint() for why this is safe.
-    this.lastMatchedRuleIndex = 0;
   }
 
   // Reads a cell's state, reporting void cells as DOT regardless of what's
@@ -353,9 +348,14 @@ export class PuzzleSolver {
     const needed = quota - stars.length;
     if (needed <= 0) return null;
 
-    const avail = unit.indices.filter(i => readState(i) === CELL.NONE);
+    const rawAvail = unit.indices.filter(i => readState(i) === CELL.NONE);
+    if (rawAvail.length < needed) return [];
+    if (estimateCombos(rawAvail.length, needed, ENUMERATION_COMBO_CAP) > ENUMERATION_COMBO_CAP) return null;
+
+    const avail = stars.length > 0
+      ? rawAvail.filter(i => !stars.some(s => this._cellsAdjacent(s, i)))
+      : rawAvail;
     if (avail.length < needed) return [];
-    if (estimateCombos(avail.length, needed, ENUMERATION_COMBO_CAP) > ENUMERATION_COMBO_CAP) return null;
 
     const results = [];
 
@@ -369,7 +369,6 @@ export class PuzzleSolver {
         if (avail.length - start < needed - chosen.length) return;
         for (let i = start; i < avail.length; i++) {
           const cell = avail[i];
-          if (stars.some(s => this._cellsAdjacent(s, cell))) continue;
           if (chosen.some(c => this._cellsAdjacent(c, cell))) continue;
           chosen.push(cell);
           tryFrom(i + 1, chosen);
@@ -410,7 +409,6 @@ export class PuzzleSolver {
       if (avail.length - start < needed - chosen.length) return;
       for (let i = start; i < avail.length; i++) {
         const cell = avail[i];
-        if (stars.some(s => this._cellsAdjacent(s, cell))) continue;
         if (chosen.some(c => this._cellsAdjacent(c, cell))) continue;
 
         const touched = cellOtherUnits.get(cell);
@@ -434,30 +432,6 @@ export class PuzzleSolver {
 
   // Shared by _enumerateUnitCompletions (strong mode) and
   // _unitHasValidCompletion below: does placing `combo` (a complete,
-  // already adjacency-valid set of `unit`'s remaining stars) push any
-  // OTHER row/column/region past its star quota? (`unit` itself is exact
-  // by construction, so it's skipped.) Always checks against
-  // this.starsPerGroup, never a caller-supplied `quota` override -- see
-  // _enumerateUnitCompletions' own comment on why that's never overridden.
-  _comboRespectsCapacity(combo, unit, readState, visibleBoardIdx) {
-    const otherUnitCounts = new Map();
-    for (const cell of combo) {
-      for (const otherUnit of this._unitsByCell[cell]) {
-        if (otherUnit.label === unit.label) continue;
-        // visibleBoardIdx may also be an array of boards here (see
-        // _boardsNeededForBreak).
-        if (visibleBoardIdx !== null && otherUnit.boardIdx !== undefined
-          && !(Array.isArray(visibleBoardIdx) ? visibleBoardIdx.includes(otherUnit.boardIdx) : otherUnit.boardIdx === visibleBoardIdx)) continue;
-        otherUnitCounts.set(otherUnit, (otherUnitCounts.get(otherUnit) || 0) + 1);
-      }
-    }
-    for (const [otherUnit, addCount] of otherUnitCounts) {
-      const existing = otherUnit.indices.filter(i => readState(i) === CELL.STAR).length;
-      if (existing + addCount > this.starsPerGroup) return false;
-    }
-    return true;
-  }
-
   // Cheap existence-only counterpart to _enumerateUnitCompletions (always
   // "strong" mode -- the only mode _isBoardBroken/_findAllBrokenUnits ever
   // need), for callers that only ask "does `unit` have AT LEAST ONE valid
@@ -481,21 +455,51 @@ export class PuzzleSolver {
     const needed = quota - stars.length;
     if (needed <= 0) return true;
 
-    const avail = unit.indices.filter(i => readState(i) === CELL.NONE);
+    const avail = unit.indices.filter(i => readState(i) === CELL.NONE
+      && !stars.some(s => this._cellsAdjacent(s, i)));
     if (avail.length < needed) return false;
 
-    const tryFrom = (start, chosen) => {
-      if (chosen.length === needed) {
-        return this._comboRespectsCapacity(chosen, unit, readState, visibleBoardIdx);
+    const isArrayScope = Array.isArray(visibleBoardIdx);
+    const remainingCapacity = new Map();
+    const cellOtherUnits = new Map();
+    for (const cell of avail) {
+      const touched = [];
+      for (const otherUnit of this._unitsByCell[cell]) {
+        if (otherUnit.label === unit.label) continue;
+        if (visibleBoardIdx !== null && otherUnit.boardIdx !== undefined
+          && !(isArrayScope ? visibleBoardIdx.includes(otherUnit.boardIdx) : otherUnit.boardIdx === visibleBoardIdx)) continue;
+        touched.push(otherUnit);
+        if (!remainingCapacity.has(otherUnit)) {
+          const existing = otherUnit.indices.filter(i => readState(i) === CELL.STAR).length;
+          remainingCapacity.set(otherUnit, this.starsPerGroup - existing);
+        }
       }
+      cellOtherUnits.set(cell, touched);
+    }
+
+    const addedCount = new Map();
+    const tryFrom = (start, chosen) => {
+      if (chosen.length === needed) return true;
       if (avail.length - start < needed - chosen.length) return false;
       for (let i = start; i < avail.length; i++) {
         const cell = avail[i];
-        if (stars.some(s => this._cellsAdjacent(s, cell))) continue;
         if (chosen.some(c => this._cellsAdjacent(c, cell))) continue;
+
+        const touched = cellOtherUnits.get(cell);
+        let overCapacity = false;
+        for (const otherUnit of touched) {
+          if ((addedCount.get(otherUnit) || 0) + 1 > remainingCapacity.get(otherUnit)) {
+            overCapacity = true;
+            break;
+          }
+        }
+        if (overCapacity) continue;
+
+        for (const otherUnit of touched) addedCount.set(otherUnit, (addedCount.get(otherUnit) || 0) + 1);
         chosen.push(cell);
         if (tryFrom(i + 1, chosen)) return true;
         chosen.pop();
+        for (const otherUnit of touched) addedCount.set(otherUnit, addedCount.get(otherUnit) - 1);
       }
       return false;
     };
@@ -540,7 +544,7 @@ export class PuzzleSolver {
   // _cachedOnState, used elsewhere): _enumerateUnitCompletions only ever
   // looks at `unit`'s own cells, plus -- in strong/intermediate mode --
   // the star COUNT (not full state) of every OTHER unit sharing a cell
-  // with `unit` (see _comboRespectsCapacity). A cell changing three
+  // with `unit` (see _enumerateUnitCompletions). A cell changing three
   // regions away doesn't affect this unit's answer at all, but a
   // whole-board key would invalidate it anyway. On a large, many-round
   // solve (a stuck/Hard/UNSOLVED puzzle can run hundreds of getHint()-
@@ -554,12 +558,15 @@ export class PuzzleSolver {
   // dependency set once per unit -- it's structural (which units share a
   // cell), not board state, so it never needs recomputing mid-solve.
   _unitCompletionsByLevel(unit, level, quota = this.starsPerGroup) {
-    const deps = this._unitDeps(unit);
     const ownState = unit.indices.map(i => this.vState(i)).join(',');
-    const depState = [...deps.values()]
-      .map(ou => `${ou.label}:${ou.indices.filter(i => this.vState(i) === CELL.STAR).length}`)
-      .sort()
-      .join('|');
+    let depState = '';
+    if (level !== 'weak') {
+      const deps = this._unitDeps(unit);
+      depState = [...deps.values()]
+        .map(ou => `${ou.label}:${ou.indices.filter(i => this.vState(i) === CELL.STAR).length}`)
+        .sort()
+        .join('|');
+    }
     // Only the LATEST answer per (unit, level, quota) is kept. A completion
     // list can run to hundreds of thousands of combos, and a superseded one
     // is almost never asked for again (boards mostly only fill up; after an
@@ -637,21 +644,23 @@ export class PuzzleSolver {
       this.lastStateString  = stateString;
       this.currentHintType  = null;
       this.currentHintIndex = 0;
-      this.lastMatchedRuleIndex = 0;
+      this.currentHints     = null;
       this._lastShownHint = null;
     }
 
     if (!advance && this._lastShownHint) return this._lastShownHint;
 
-    // Resume scanning from the rule that matched last time for this exact
-    // board state, instead of re-running every earlier rule from scratch
-    // on every click. Safe because nothing mutates this.game.state during
-    // hint evaluation (lookahead rules only ever mutate sandboxed copies),
-    // so every rule before lastMatchedRuleIndex is guaranteed to still
-    // return no hints against this same, unchanged state.
-    const startAt = this.lastMatchedRuleIndex;
+    // If we already built the hint batch for this exact unchanged board state,
+    // cycle straight through it instead of re-running the matched rule on every
+    // click.
+    if (this.currentHintType !== null && this.currentHints && this.currentHints.length > 0) {
+      const hint = this.currentHints[this.currentHintIndex % this.currentHints.length];
+      this.currentHintIndex++;
+      this._lastShownHint = hint;
+      return hint;
+    }
 
-    for (let i = startAt; i < rules.length; i++) {
+    for (let i = 0; i < rules.length; i++) {
       const { key, fn } = rules[i];
       const hints = fn();
       if (!hints || hints.length === 0) continue;
@@ -659,19 +668,15 @@ export class PuzzleSolver {
       // that rule's nudge wording / exemption.
       for (const h of hints) h.ruleKey = key;
 
-      if (key !== this.currentHintType) {
-        this.currentHintType  = key;
-        this.currentHintIndex = 0;
-        this.currentHints     = this._buildHintBatch(hints, rules, i);
-      }
-      this.lastMatchedRuleIndex = i;
+      this.currentHintType  = key;
+      this.currentHintIndex = 0;
+      this.currentHints     = this._buildHintBatch(hints, rules, i);
 
       const hint = this.currentHints[this.currentHintIndex % this.currentHints.length];
       this.currentHintIndex++;
       this._lastShownHint = hint;
       return hint;
     }
-    this.lastMatchedRuleIndex = 0;
     this._lastShownHint = null;
     return null;
   }
@@ -718,7 +723,7 @@ export class PuzzleSolver {
     const PADDING_LOOKAHEAD = 3;
     const batch = this._shuffle(hints.slice());
     if (batch.length > 1) return batch;
-    if (rules[matchedIndex].key === 'checkForErrors') return batch;
+    if (rules[matchedIndex].key === 'checkForErrors' || rules[matchedIndex].key === 'alreadySolved') return batch;
 
     let applicableSeen = 0;
     for (let j = matchedIndex + 1; j < rules.length && applicableSeen < PADDING_LOOKAHEAD; j++) {
@@ -806,9 +811,11 @@ export class PuzzleSolver {
   // Opening clause naming how much of the board a weak/intermediate/strong
   // rule took into account ('' for weak). Prepend with _withLead.
   _levelLead(level) {
-    return level === 'intermediate' ? 'Given the star limits elsewhere on this board, '
-      : level === 'strong' ? 'Given the star limits on every board, '
-      : '';
+    if (level !== 'intermediate' && level !== 'strong') return '';
+    if (this.boardIndices.length === 1) return 'Given the star limits elsewhere on the board, ';
+    return level === 'intermediate'
+      ? 'Given the star limits elsewhere on this board, '
+      : 'Given the star limits on every board, ';
   }
 
   _withLead(lead, text) {
@@ -852,7 +859,8 @@ export class PuzzleSolver {
     const groupName = (regs) => regs.length === 1 ? 'region'
       : regs.length === 2 ? 'region-pair' : `${regs.length}-region group`;
     const description = `The empty cells of the blue-outlined ${groupName(sourceRegs)} `
-      + `are contained in the brown-outlined ${groupName(targetRegs)}.`;
+      + `are contained in the brown-outlined ${groupName(targetRegs)}`
+      + (this.starsPerGroup > 1 ? `, and both need the same number of stars.` : `.`);
 
     // Inside the larger (target) group, fill the smaller (source) group's
     // empty cells in the source's own outline color, so the "fits inside"
@@ -1049,14 +1057,17 @@ export class PuzzleSolver {
   // Hint-text suffix naming the boards a player needs to look at to see
   // why `broken` breaks, when that's more than one (see
   // _boardsNeededForBreak). Empty for the 'adjacency' break (no unit).
-  _boardsNeededNote(broken, sandboxForBoards) {
-    if (broken.type === 'adjacency') return '';
-    const needed = this._boardsNeededForBreak(broken, sandboxForBoards);
-    if (needed.length <= 1) return '';
+  _boardsNeededNoteFor(broken, needed) {
+    if (broken.type === 'adjacency' || !needed || needed.length <= 1) return '';
     const home = broken.boardIdx;
     return home !== undefined
       ? ` You also need to look at ${this._describeBoards(needed.filter(b => b !== home))} to see why.`
       : ` You need to look at ${this._describeBoards(needed)} to see why.`;
+  }
+
+  _boardsNeededNote(broken, sandboxForBoards) {
+    if (broken.type === 'adjacency') return '';
+    return this._boardsNeededNoteFor(broken, this._boardsNeededForBreak(broken, sandboxForBoards));
   }
 
   _findAllBrokenUnits(state, visibleBoardIdx = null) {
@@ -1097,21 +1108,12 @@ export class PuzzleSolver {
     return broken;
   }
 
-  // Convenience wrapper: just the first broken unit found (or null), for callers that
-  // only need to know whether something's broken, not every reason why.
-  _findBrokenUnit(state, visibleBoardIdx = null) {
-    return this._findAllBrokenUnits(state, visibleBoardIdx)[0] ?? null;
-  }
-
   _isBoardBroken(state, visibleBoardIdx = null) {
     const quota = this.starsPerGroup;
     const units = visibleBoardIdx === null
       ? this.units
       : this.units.filter(u => u.boardIdx === undefined || u.boardIdx === visibleBoardIdx);
 
-    for (const unit of units) {
-      if (!this._unitHasValidCompletion(unit, quota, state, visibleBoardIdx)) return true;
-    }
     for (const unit of units) {
       const starCount = unit.indices.filter(i => state[i] === CELL.STAR).length;
       if (starCount > quota) return true;
@@ -1120,6 +1122,9 @@ export class PuzzleSolver {
       if (state[i] === CELL.STAR) {
         if (this.getNeighbors(i).some(nb => state[nb] === CELL.STAR)) return true;
       }
+    }
+    for (const unit of units) {
+      if (!this._unitHasValidCompletion(unit, quota, state, visibleBoardIdx)) return true;
     }
     return false;
   }
@@ -1133,16 +1138,11 @@ export class PuzzleSolver {
   // Single O(n^2) pass building a labelA -> labelB map, rather than an
   // O(n^4) scan over every cell PAIR: each cell i contributes one mapping,
   // regionsA[i] -> regionsB[transformFn(i)], and a conflict (the same
-  // A-label already mapped to a different B-label) is exactly the old
-  // pairwise check's failure, for the pair (i, that earlier cell). The
-  // reverse failure mode -- two different A-labels both mapping to the
-  // same B-label -- can't happen without also tripping a conflict:
-  // transformFn is a bijection on the full n*n grid (an involution here),
-  // so a well-defined (conflict-free) function built this way is
-  // automatically onto every B-label that appears -- and a function
-  // between finite sets of equal size is injective iff it's onto
-  // (pigeonhole; both boards always have the same number of distinct
-  // labels, since they're both full partitions of the same n*n grid).
+  // A-label already mapped to a different B-label) or a reverse collision
+  // (two different A-labels mapping to the same B-label, caught via usedDst
+  // so boards with different distinct-label counts — e.g. a regionless board
+  // paired against a normal board — are also rejected) is exactly the old
+  // pairwise check's failure.
   //
   // Void cells ('*') must map to void cells specifically, checked
   // separately from the general label-map consistency above -- a
@@ -1163,13 +1163,16 @@ export class PuzzleSolver {
   _regionsAreTransformPartners(regionsA, regionsB, transformFn) {
     const total = this.n * this.n;
     const labelMap = new Map();
+    const usedDst = new Set();
     for (let i = 0; i < total; i++) {
       const srcLabel = regionsA[i];
       const dstLabel = regionsB[transformFn(i)];
       if ((srcLabel === '*') !== (dstLabel === '*')) return false;
       const existing = labelMap.get(srcLabel);
       if (existing === undefined) {
+        if (usedDst.has(dstLabel)) return false;
         labelMap.set(srcLabel, dstLabel);
+        usedDst.add(dstLabel);
       } else if (existing !== dstLabel) {
         return false;
       }
@@ -1214,8 +1217,8 @@ export class PuzzleSolver {
   // A is A's own) a symmetric relation -- so this reduces to a perfect-matching-with-
   // self-loops existence check over the "is a transform-partner of" graph.
   _isBoardSymmetric(transformFn) {
+    if (!this.game.regions?.length) return false;
     const numBoards = this.game.regions.length;
-    if (numBoards === 0) return false;
 
     const selfPaired = this.game.regions.map((r, i) =>
       this._regionsAreTransformPartners(r, r, transformFn)
@@ -1255,20 +1258,9 @@ export class PuzzleSolver {
   // see its own comment for why a regionless board's complement-symmetric
   // mask would otherwise be wrongly detected as truly symmetric here too.
   _computeInternalDiagonalSymmetry(mirrorFn) {
-    const total = this.n * this.n;
+    if (!this.game.regions?.length) return false;
     for (const r of this.game.regions) {
-      const labelMap = new Map();
-      for (let i = 0; i < total; i++) {
-        const srcLabel = r[i];
-        const dstLabel = r[mirrorFn(i)];
-        if ((srcLabel === '*') !== (dstLabel === '*')) return false;
-        const existing = labelMap.get(srcLabel);
-        if (existing === undefined) {
-          labelMap.set(srcLabel, dstLabel);
-        } else if (existing !== dstLabel) {
-          return false;
-        }
-      }
+      if (!this._regionsAreTransformPartners(r, r, mirrorFn)) return false;
     }
     return true;
   }

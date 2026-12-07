@@ -9,10 +9,11 @@ const isPlainObject = v => !!v && typeof v === 'object' && !Array.isArray(v);
 // different account signs in, the player chooses between merging it into the
 // new account and setting it aside (renamed, never deleted) until its owner
 // signs in again.
-const PROGRESS_PREFIXES = ['sb_solved', 'sb_solve_times', 'sb_elapsed_times', 'sb_v2_state_', 'sb_hl_', 'sb_dr_', 'sb_cleared_at'];
-const OWNER_KEY = 'sb_owner';        // uid the progress here belongs to
-const CLEARED_KEY = 'sb_cleared_at'; // the cloud's clearedAt as of the last sync
-const EPOCH_KEY = 'sb_data_epoch';   // changes to tell other tabs the progress was replaced
+const PROGRESS_PREFIXES = ['sb_solved', 'sb_solve_times', 'sb_elapsed_times', 'sb_v2_state_', 'sb_hl_', 'sb_dr_', 'sb_cleared_at', 'sb_pending_clear'];
+const OWNER_KEY = 'sb_owner';              // uid the progress here belongs to
+const CLEARED_KEY = 'sb_cleared_at';       // the cloud's clearedAt as of the last sync
+const PENDING_CLEAR_KEY = 'sb_pending_clear'; // local Clear saves waiting to reach the cloud
+const EPOCH_KEY = 'sb_data_epoch';         // changes to tell other tabs the progress was replaced
 
 // The prefix tests also catch the `_corrupt` copies readStoredJson keeps.
 const isProgressKey = (key) => PROGRESS_PREFIXES.some((prefix) => key.startsWith(prefix));
@@ -68,7 +69,17 @@ function combineSaved(name, current, other) {
   if (current === null) return other;
   try {
     if (name === 'sb_solved') return JSON.stringify([...new Set([...JSON.parse(current), ...JSON.parse(other)])]);
-    if (name === 'sb_solve_times' || name === 'sb_elapsed_times') {
+    if (name === 'sb_solve_times') {
+      const merged = { ...JSON.parse(other) };
+      for (const [id, t] of Object.entries(JSON.parse(current))) {
+        const prev = merged[id];
+        if (typeof prev !== 'number' || prev <= 0 || (typeof t === 'number' && t > 0 && t < prev)) {
+          merged[id] = t;
+        }
+      }
+      return JSON.stringify(merged);
+    }
+    if (name === 'sb_elapsed_times') {
       return JSON.stringify({ ...JSON.parse(other), ...JSON.parse(current) });
     }
   } catch {
@@ -215,7 +226,8 @@ class StorageManager {
   }
 
   _tellOtherTabs() {
-    safeStorage.setItem(EPOCH_KEY, String(Date.now()));
+    const prev = Number(safeStorage.getItem(EPOCH_KEY)) || 0;
+    safeStorage.setItem(EPOCH_KEY, String(Math.max(Date.now(), prev + 1)));
   }
 
   getSolvedList() {
@@ -362,23 +374,31 @@ class StorageManager {
 
   async clearAllPuzzleData() {
     const syncing = this._ownsLocalData();
-    const lastCleared = Number(safeStorage.getItem(CLEARED_KEY)) || 0;
+    const lastCleared = Math.max(
+      Number(safeStorage.getItem(CLEARED_KEY)) || 0,
+      Number(safeStorage.getItem(PENDING_CLEAR_KEY)) || 0,
+    );
     dropProgress();
     this._loadCaches();
     // Signed out, an emptied browser is nobody's.
     if (!this.user) safeStorage.removeItem(OWNER_KEY);
 
-    let cloudCleared;
+    let cloudCleared = true;
     if (syncing) {
       // Always later than the last one, whatever this device's clock says.
       const clearedAt = Math.max(Date.now(), lastCleared + 1);
       safeStorage.setItem(CLEARED_KEY, String(clearedAt));
-      cloudCleared = this._clearCloud(clearedAt);
+      // Write-ahead: record the pending clear BEFORE touching Firestore so a
+      // tab reload while offline (when the compat SDK keeps set() pending) can
+      // never drop it and resurrect stale cloud solves on reconnect.
+      safeStorage.setItem(PENDING_CLEAR_KEY, String(clearedAt));
+      cloudCleared = await this._clearCloud(clearedAt);
+      if (cloudCleared) {
+        safeStorage.removeItem(PENDING_CLEAR_KEY);
+      }
     }
     this._tellOtherTabs();
-    // Awaited so callers can be sure the cloud copy is actually cleared
-    // before anything else (e.g. a fresh sign-in) might re-merge stale data.
-    await cloudCleared;
+    return { cloudCleared };
   }
 
   // --- Cloud Sync ---
@@ -422,6 +442,12 @@ class StorageManager {
       replaced = true;
     }
     safeStorage.setItem(OWNER_KEY, user.uid);
+    // Drop the previous owner's pending clear BEFORE restoring this user's
+    // set-aside progress, so Account A's offline Clear saves can never wipe
+    // Account B's cloud data on Merge.
+    if (changingHands && choice === 'merge') {
+      safeStorage.removeItem(PENDING_CLEAR_KEY);
+    }
     // Also finishes a switch that was interrupted.
     if (restoreProgress(user.uid)) replaced = true;
     // Merged progress has never been synced with this account, so an earlier
@@ -445,8 +471,24 @@ class StorageManager {
       const data = docSnap.exists ? docSnap.data() : {};
 
       // Clear saves on another device since this one last synced: the progress
-      // here goes too, rather than flowing back up.
-      const clearedAt = data.clearedAt || 0;
+      // here goes too, rather than flowing back up. Conversely, if this device
+      // cleared saves while offline, finish pushing that clear before pulling
+      // stale cloud solves back.
+      let clearedAt = data.clearedAt || 0;
+      let cloudSolved = data.solved || [];
+      const pendingClear = Number(safeStorage.getItem(PENDING_CLEAR_KEY)) || 0;
+      if (pendingClear > 0) {
+        if (clearedAt >= pendingClear) {
+          safeStorage.removeItem(PENDING_CLEAR_KEY);
+        } else {
+          const ok = await this._clearCloud(pendingClear);
+          if (this.user !== user || !this._ownsLocalData()) return;
+          if (!ok) return; // stay local-only until the clear reaches the cloud
+          safeStorage.removeItem(PENDING_CLEAR_KEY);
+          clearedAt = pendingClear;
+          cloudSolved = [];
+        }
+      }
       const lastSeen = safeStorage.getItem(CLEARED_KEY);
       const cleared = lastSeen !== null && clearedAt > Number(lastSeen);
       if (cleared) {
@@ -458,7 +500,6 @@ class StorageManager {
       // Merge solved puzzle history. The two directions are independent: the
       // cloud can have solves we lack, and we can have solves it lacks (made
       // while signed out, or before an offline write reached it).
-      const cloudSolved = data.solved || [];
       const mergedSolved = [...new Set([...this._solvedCache, ...cloudSolved])];
       if (this._solvedCache.length !== mergedSolved.length) {
         this._solvedCache = mergedSolved;
@@ -495,11 +536,27 @@ class StorageManager {
   }
 
   // clearedAt tells the account's other devices to drop their copies.
-  async _clearCloud(clearedAt) {
+  // The Firebase compat SDK keeps set() pending indefinitely while offline, so
+  // fast-path on navigator.onLine === false and bound the wait with a timeout
+  // so Clear saves never hangs the UI (PENDING_CLEAR_KEY retries on reconnect).
+  async _clearCloud(clearedAt, timeoutMs = 4000) {
+    if (!db || !this.user) return false;
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) return false;
+    let timer;
     try {
-      await db.collection('users').doc(this.user.uid).set({ solved: [], clearedAt }, { merge: true });
+      const write = db.collection('users').doc(this.user.uid)
+        .set({ solved: [], clearedAt }, { merge: true })
+        .then(() => true);
+      const timeout = new Promise((resolve) => {
+        timer = setTimeout(() => resolve(false), timeoutMs);
+        timer.unref?.();
+      });
+      return await Promise.race([write, timeout]);
     } catch (error) {
       console.error("Error clearing cloud data", error);
+      return false;
+    } finally {
+      clearTimeout(timer);
     }
   }
 }

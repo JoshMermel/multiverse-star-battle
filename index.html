@@ -116,7 +116,7 @@
               <span class="settings-desc">Use a dark color theme throughout the app</span>
             </div>
             <div class="toggle-switch">
-              <input type="checkbox" id="setting-dark-mode" role="switch" aria-checked="false">
+              <input type="checkbox" id="setting-dark-mode" role="switch">
               <span class="toggle-track"><span class="toggle-thumb"></span></span>
             </div>
           </label>
@@ -126,7 +126,7 @@
               <span class="settings-desc">Placing a star automatically dots the remaining empty cells in that row, column, and region</span>
             </div>
             <div class="toggle-switch">
-              <input type="checkbox" id="setting-auto-fill-dots" role="switch" aria-checked="false">
+              <input type="checkbox" id="setting-auto-fill-dots" role="switch">
               <span class="toggle-track"><span class="toggle-thumb"></span></span>
             </div>
           </label>
@@ -136,7 +136,7 @@
               <span class="settings-desc">The first press of Hint only nudges you toward where to look; press it again for the full hint</span>
             </div>
             <div class="toggle-switch">
-              <input type="checkbox" id="setting-incremental-hints" role="switch" aria-checked="false">
+              <input type="checkbox" id="setting-incremental-hints" role="switch">
               <span class="toggle-track"><span class="toggle-thumb"></span></span>
             </div>
           </label>
@@ -146,7 +146,7 @@
               <span class="settings-desc">Toggle between boards to compare</span>
             </div>
             <div class="toggle-switch">
-              <input type="checkbox" id="setting-tab-mode" role="switch" aria-checked="false">
+              <input type="checkbox" id="setting-tab-mode" role="switch">
               <span class="toggle-track"><span class="toggle-thumb"></span></span>
             </div>
           </label>
@@ -156,7 +156,7 @@
               <span class="settings-desc">Show row and column labels on each board</span>
             </div>
             <div class="toggle-switch">
-              <input type="checkbox" id="setting-axis-labels" role="switch" aria-checked="false">
+              <input type="checkbox" id="setting-axis-labels" role="switch">
               <span class="toggle-track"><span class="toggle-thumb"></span></span>
             </div>
           </label>
@@ -166,7 +166,7 @@
               <span class="settings-desc">Show a timer tracking how long the puzzle takes to solve</span>
             </div>
             <div class="toggle-switch">
-              <input type="checkbox" id="setting-show-timer" role="switch" aria-checked="false">
+              <input type="checkbox" id="setting-show-timer" role="switch">
               <span class="toggle-track"><span class="toggle-thumb"></span></span>
             </div>
           </label>
@@ -197,7 +197,7 @@
               <span class="settings-desc">Also highlight the hovered cell's full row and column, on every board</span>
             </div>
             <div class="toggle-switch">
-              <input type="checkbox" id="setting-row-col-highlight" role="switch" aria-checked="false">
+              <input type="checkbox" id="setting-row-col-highlight" role="switch">
               <span class="toggle-track"><span class="toggle-thumb"></span></span>
             </div>
           </label>
@@ -207,7 +207,7 @@
               <span class="settings-desc">Adds a palette next to the buttons (see Button placement) for marking empty cells with colors and textures (a cell can hold one of each, e.g. color for one board and texture for the other) to keep track of your own deductions. Marks hide under a dot or star and return if it's removed. The Hide marks button hides them all (and Show marks brings them back); painting a new mark shows them again. Hidden while a hint is showing.</span>
             </div>
             <div class="toggle-switch">
-              <input type="checkbox" id="setting-highlights" role="switch" aria-checked="false">
+              <input type="checkbox" id="setting-highlights" role="switch">
               <span class="toggle-track"><span class="toggle-thumb"></span></span>
             </div>
           </label>
@@ -217,7 +217,7 @@
               <span class="settings-desc">Saves the app, and each book once you've opened it, for use without a connection. To get every book before a flight, use Download below.</span>
             </div>
             <div class="toggle-switch">
-              <input type="checkbox" id="setting-aggressive-caching" role="switch" aria-checked="false">
+              <input type="checkbox" id="setting-aggressive-caching" role="switch">
               <span class="toggle-track"><span class="toggle-thumb"></span></span>
             </div>
           </label>
@@ -344,7 +344,7 @@
               <span class="settings-desc">Letter the columns and number the rows on every board, to refer to cells</span>
             </div>
             <div class="toggle-switch">
-              <input type="checkbox" id="print-axis-labels" role="switch" aria-checked="false">
+              <input type="checkbox" id="print-axis-labels" role="switch">
               <span class="toggle-track"><span class="toggle-thumb"></span></span>
             </div>
           </label>
@@ -354,7 +354,7 @@
               <span class="settings-desc">Add pages at the end showing every solution</span>
             </div>
             <div class="toggle-switch">
-              <input type="checkbox" id="print-answer-key" role="switch" aria-checked="false">
+              <input type="checkbox" id="print-answer-key" role="switch">
               <span class="toggle-track"><span class="toggle-thumb"></span></span>
             </div>
           </label>
@@ -463,6 +463,7 @@
           </div>
           <button id="browse-jump-btn" class="browse-jump-btn">→ First unsolved</button>
         </div>
+        <div id="browse-jumps" class="browse-jumps" hidden></div>
         <div id="browse-grid" class="browse-grid"></div>
       </div>
     </div>
@@ -522,10 +523,12 @@
         const ownScope = new URL('./', location.href).href;
         navigator.serviceWorker.getRegistrations().then((regs) => {
           regs.filter((reg) => reg.scope === ownScope).forEach((reg) => reg.unregister());
-        });
-        caches.keys().then((keys) => {
-          keys.filter((k) => k.startsWith('msb-')).forEach((k) => caches.delete(k));
-        });
+        }).catch(() => {});
+        if (typeof caches !== 'undefined') {
+          caches.keys().then((keys) => {
+            keys.filter((k) => k.startsWith('msb-')).forEach((k) => caches.delete(k));
+          }).catch(() => {});
+        }
       }
     }
   </script>

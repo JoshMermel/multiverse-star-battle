@@ -50,47 +50,61 @@ export function applyMultiStarLineRules(PuzzleSolver) {
       const needed = this.starsPerGroup - stars.length;
       if (needed <= 0) continue;
 
-      const completionSets = this._unitCompletionsByLevel(unit, level)
-        .filter(combos => combos !== null && combos.length > 0);
-      if (completionSets.length === 0) continue;
+      const rawCompletionSets = this._unitCompletionsByLevel(unit, level);
+      const scopes = level === 'intermediate'
+        ? (unit.boardIdx !== undefined ? [unit.boardIdx] : this.boardIndices)
+        : [unit.boardIdx];
 
       const unitSet = new Set(unit.indices);
       const avail = unit.indices.filter(i => this.vState(i) === CELL.NONE);
-
-      // Union across scopes: forced if ANY single scope's combos alone
-      // already prove it -- see _unitCompletionsByLevel.
-      let forcedStars = avail.filter(cell => completionSets.some(combos => combos.every(combo => combo.includes(cell))));
-      let forcedDots = [];
-
+      const outside = new Set();
       if (wantsDots) {
         // Cells just outside the unit: touching one of its cells, not
         // already decided, and not themselves part of the unit.
-        const outside = new Set();
         for (const cell of unit.indices) {
           for (const nb of this.getNeighbors(cell)) {
             if (!unitSet.has(nb) && this.vState(nb) === CELL.NONE) outside.add(nb);
           }
         }
-
-        const starIncompatible = (cell, combo) =>
-          unitSet.has(cell) ? !combo.includes(cell) : combo.some(s => this._cellsAdjacent(s, cell));
-
-        forcedDots = [...avail, ...outside].filter(cell =>
-          completionSets.some(combos => combos.every(combo => starIncompatible(cell, combo)))
-        );
       }
+      const starIncompatible = (cell, combo) =>
+        unitSet.has(cell) ? !combo.includes(cell) : combo.some(s => this._cellsAdjacent(s, cell));
 
-      if (filterCondition === 'all_stars') {
-        if (forcedStars.length !== needed) forcedStars = [];
-      } else if (filterCondition === 'any_star') {
-        if (forcedStars.length === 0 || forcedStars.length === needed) forcedStars = [];
-      } else if (filterCondition === 'dots') {
-        forcedStars = [];
-      }
+      const seenStars = new Set();
+      const seenDots = new Set();
 
-      if (forcedStars.length > 0 || forcedDots.length > 0) {
-        candidates.push({ unit, forcedStars, forcedDots });
-      }
+      rawCompletionSets.forEach((combos, scopeIdx) => {
+        if (combos === null || combos.length === 0) return;
+        const scopeBoardIdx = scopes[scopeIdx];
+
+        let forcedStars = avail.filter(cell => combos.every(combo => combo.includes(cell)));
+        let forcedDots = wantsDots
+          ? [...avail, ...outside].filter(cell => combos.every(combo => starIncompatible(cell, combo)))
+          : [];
+
+        if (filterCondition === 'all_stars') {
+          if (forcedStars.length !== needed) forcedStars = [];
+        } else if (filterCondition === 'any_star') {
+          if (forcedStars.length === 0 || forcedStars.length === needed) forcedStars = [];
+        } else if (filterCondition === 'dots') {
+          forcedStars = [];
+        }
+
+        if (forcedStars.length > 0) {
+          const starKey = forcedStars.join(',');
+          if (seenStars.has(starKey)) forcedStars = [];
+          else seenStars.add(starKey);
+        }
+        if (forcedDots.length > 0) {
+          const dotKey = forcedDots.join(',');
+          if (seenDots.has(dotKey)) forcedDots = [];
+          else seenDots.add(dotKey);
+        }
+
+        if (forcedStars.length > 0 || forcedDots.length > 0) {
+          candidates.push({ unit, forcedStars, forcedDots, scopeBoardIdx });
+        }
+      });
     }
     if (candidates.length === 0) return null;
     candidates.sort((a, b) => a.unit.indices[0] - b.unit.indices[0]);
@@ -99,19 +113,25 @@ export function applyMultiStarLineRules(PuzzleSolver) {
     // took into account.
     const lead = this._levelLead(level);
     const hints = [];
-    for (const { unit, forcedStars, forcedDots } of candidates) {
+    for (const { unit, forcedStars, forcedDots, scopeBoardIdx } of candidates) {
       const subject = lead ? this._unitRef(unit) : this._unitRefCap(unit);
+      const hintBoardIdx = level === 'strong' && this.boardIndices.length > 1
+        ? undefined
+        : (level === 'intermediate' ? scopeBoardIdx : unit.boardIdx);
+      const regionOutlines = level === 'intermediate' && unit.boardIdx === undefined && scopeBoardIdx !== undefined
+        ? [{ indices: unit.indices, color: 'blue', boardIdx: scopeBoardIdx }]
+        : this._outlineEntriesFor(unit, 'blue');
 
       if (forcedStars.length > 0) {
         hints.push({
-          description: `${lead}${subject} is unsolvable unless the marked ${forcedStars.length === 1 ? 'cell holds a star' : 'cells all hold stars'}.`,
+          description: `${lead}${subject} cannot fit its remaining stars unless the marked ${forcedStars.length === 1 ? 'cell holds a star' : 'cells all hold stars'}.`,
           highlights: [],
           marks: forcedStars.map(idx => ({ idx, color: HINT_COLOR.TARGET_STAR })),
-          boardIdx: unit.boardIdx,
+          boardIdx: hintBoardIdx,
           // Outline the unit's own full shape/boundary -- coexists fine
           // with the forcedStars marks above, which are a separate visual
           // layer (a cell mark, not a highlight fill).
-          regionOutlines: this._outlineEntriesFor(unit, 'blue'),
+          regionOutlines,
           observation: this._unitObservation(unit),
         });
       }
@@ -121,15 +141,15 @@ export function applyMultiStarLineRules(PuzzleSolver) {
       // go there.
       if (forcedDots.length > 0) {
         hints.push({
-          description: `${lead}${subject} is unsolvable if a star is placed at ${forcedDots.length === 1 ? 'the marked cell' : 'any of the marked cells'}.`,
+          description: `${lead}${subject} cannot fit its remaining stars if a star goes at ${forcedDots.length === 1 ? 'the marked cell' : 'any of the marked cells'}.`,
           highlights: [],
           marks: forcedDots.map(idx => ({ idx, color: HINT_COLOR.TARGET })),
-          boardIdx: unit.boardIdx,
+          boardIdx: hintBoardIdx,
           // Same reasoning as the forced-star branch above -- forcedDots
           // can additionally include cells OUTSIDE the unit (the
           // "touching" case), which the outline naturally excludes since
           // it's only ever built from unit.indices.
-          regionOutlines: this._outlineEntriesFor(unit, 'blue'),
+          regionOutlines,
           observation: this._unitObservation(unit),
         });
       }
@@ -201,16 +221,36 @@ export function applyMultiStarLineRules(PuzzleSolver) {
       }
 
       for (const r of rowsTouched) {
-        const k = Math.min(...combos.map(combo => combo.filter(cell => Math.floor(cell / this.n) === r).length));
-        if (k >= 1) {
+        let k = Infinity;
+        for (const combo of combos) {
+          let count = 0;
+          for (const cell of combo) {
+            if (Math.floor(cell / this.n) === r) count++;
+          }
+          if (count < k) {
+            k = count;
+            if (k === 0) break;
+          }
+        }
+        if (k >= 1 && k !== Infinity) {
           const key = `row:${r}`;
           if (!result.has(key)) result.set(key, []);
           result.get(key).push({ boardIdx: unit.boardIdx, k, unit });
         }
       }
       for (const c of colsTouched) {
-        const k = Math.min(...combos.map(combo => combo.filter(cell => cell % this.n === c).length));
-        if (k >= 1) {
+        let k = Infinity;
+        for (const combo of combos) {
+          let count = 0;
+          for (const cell of combo) {
+            if (cell % this.n === c) count++;
+          }
+          if (count < k) {
+            k = count;
+            if (k === 0) break;
+          }
+        }
+        if (k >= 1 && k !== Infinity) {
           const key = `col:${c}`;
           if (!result.has(key)) result.set(key, []);
           result.get(key).push({ boardIdx: unit.boardIdx, k, unit });
@@ -286,14 +326,12 @@ export function applyMultiStarLineRules(PuzzleSolver) {
         // it's the one identifier every player actually has. Matches
         // --line-highlight-amber (reused by .region-outline-amber) -- keep
         // this word in sync if that color ever changes.
-        const lineWord = kind === 'row' ? 'row' : 'column';
-        const resolveWord = combo.length === 1 ? 'it resolves' : 'they resolve';
         // One outline color per matched region (a lone region is plain
         // blue), so adjacent regions don't merge into one blob.
         const colors = this._comboOutlineColors(combo.map(e => e.unit));
 
         candidates.push({
-          boardIdx,
+          boardIdx: level === 'strong' && this.boardIndices.length > 1 ? undefined : boardIdx,
           description: this._withLead(this._levelLead(level), `${this._cap(this._lineName(kind, lineIdx))} (amber-outlined) still needs ${needed} star${needed === 1 ? '' : 's'}. The ${this._colorsPhrase(colors)} always put${combo.length === 1 ? 's' : ''} at least ${needed} there — so ${this._lineName(kind, lineIdx)} cannot hold a star anywhere else.`),
           highlights: [],
           marks: targets.map(idx => ({ idx, color: HINT_COLOR.TARGET })),
@@ -387,9 +425,16 @@ export function applyMultiStarLineRules(PuzzleSolver) {
           const lineStars = lineIndices.filter(i => this.vState(i) === CELL.STAR).length;
           if (this.starsPerGroup - lineStars !== 1) return;
         }
-        const countsInLine = combos.map(combo => combo.filter(inLine).length);
-        const minInLine = Math.min(...countsInLine);
-        const maxInLine = Math.max(...countsInLine);
+        let minInLine = Infinity;
+        let maxInLine = -1;
+        for (const combo of combos) {
+          let count = 0;
+          for (const cell of combo) {
+            if (inLine(cell)) count++;
+          }
+          if (count < minInLine) minInLine = count;
+          if (count > maxInLine) maxInLine = count;
+        }
 
         if (minInLine >= 1) {
           const insideCells = avail.filter(inLine);
@@ -434,14 +479,12 @@ export function applyMultiStarLineRules(PuzzleSolver) {
     candidates.sort((a, b) => a.target - b.target);
 
     return candidates.map(({ boardIdx, lineKind, lineIdx, side, groupCells, guarantee, target }) => {
-      const lineWord = lineKind === 'row' ? 'row' : 'column';
-      const cellWord = groupCells.length === 1 ? 'cell' : 'cells';
       const sideWord = side === 'inside' ? 'inside' : 'outside';
       const lineIndices = lineKind === 'row' ? this.axisIndices.Row[lineIdx] : this.axisIndices.Column[lineIdx];
 
       return {
-        boardIdx,
-        description: this._withLead(this._levelLead(level), `At least ${guarantee} star${guarantee === 1 ? '' : 's'} from the blue-outlined cells ${guarantee === 1 ? 'falls' : 'fall'} ${sideWord} ${this._lineName(lineKind, lineIdx)} (amber-outlined), which is unsolvable if a star is placed at the marked cell, since it touches every one of those cells.`),
+        boardIdx: level === 'strong' && this.boardIndices.length > 1 ? undefined : boardIdx,
+        description: this._withLead(this._levelLead(level), `At least ${guarantee} star${guarantee === 1 ? '' : 's'} from the blue-outlined cells ${guarantee === 1 ? 'falls' : 'fall'} ${sideWord} ${this._lineName(lineKind, lineIdx)} (amber-outlined), and the marked cell touches all of them.`),
         highlights: [],
         marks: [{ idx: target, color: HINT_COLOR.TARGET }],
         // Outline this region-slice (the part of one region on one side of
@@ -499,32 +542,33 @@ export function applyMultiStarLineRules(PuzzleSolver) {
     const candidates = cells.filter(c => !existingStars.some(s => this._cellsAdjacent(s, c)));
     if (k <= 0 || candidates.length < k) return [];
 
-    let intersection = null;
-    const chosen = [];
-    const tryFrom = (start) => {
-      if (intersection && intersection.size === 0) return; // nothing left to narrow
-      if (chosen.length === k) {
-        if (intersection === null) {
-          intersection = new Set(chosen);
-        } else {
-          for (const c of intersection) {
-            if (!chosen.includes(c)) intersection.delete(c);
-          }
+    // Find one valid k-subset of `pool` (short-circuiting immediately).
+    const findOne = (pool) => {
+      if (pool.length < k) return null;
+      const chosen = [];
+      const tryFrom = (start) => {
+        if (chosen.length === k) return true;
+        if (pool.length - start < k - chosen.length) return false;
+        for (let i = start; i < pool.length; i++) {
+          const cell = pool[i];
+          if (chosen.some(c => this._cellsAdjacent(c, cell))) continue;
+          chosen.push(cell);
+          if (tryFrom(i + 1)) return true;
+          chosen.pop();
         }
-        return;
-      }
-      if (candidates.length - start < k - chosen.length) return;
-      for (let i = start; i < candidates.length; i++) {
-        const cell = candidates[i];
-        if (chosen.some(c => this._cellsAdjacent(c, cell))) continue;
-        chosen.push(cell);
-        tryFrom(i + 1);
-        chosen.pop();
-        if (intersection && intersection.size === 0) return;
-      }
+        return false;
+      };
+      return tryFrom(0) ? chosen : null;
     };
-    tryFrom(0);
-    return intersection ? [...intersection] : [];
+
+    const first = findOne(candidates);
+    if (!first) return [];
+    // A cell in `first` is forced iff no valid k-subset avoids it.
+    const forced = [];
+    for (const cell of first) {
+      if (!findOne(candidates.filter(c => c !== cell))) forced.push(cell);
+    }
+    return forced;
   };
 
   // Outline colors for a region-line combo (hintRegionLinePartitionForced /
@@ -657,21 +701,7 @@ export function applyMultiStarLineRules(PuzzleSolver) {
     candidates.sort((a, b) => a.forcedCells[0] - b.forcedCells[0]);
 
     return candidates.map(({ boardIdx, lineKind, lineIdx, lineNeeded, side, regionIndices, comboUnits, forcedCells, lineCount, restCount }) => {
-      const lineWord = lineKind === 'row' ? 'row' : 'column';
       const cellWord = forcedCells.length === 1 ? 'cell' : 'cells';
-      const itsAStar = forcedCells.length === 1 ? "it is a star" : "they are stars";
-
-      // 'outside' facts also name what the line's own exact count leaves
-      // for the rest of the region -- that's the count whose placements
-      // are actually being reasoned about below, even though the marked
-      // cells might be only SOME of them (e.g. 1 forced cell among a
-      // 2-star remainder): "every one of those arrangements includes the
-      // marked cell(s)" stays correct either way, unlike asserting the
-      // marked cells are the star count's only home.
-      const restClause = side === 'outside'
-        ? `, leaving exactly ${restCount} star${restCount === 1 ? '' : 's'} for the rest of the region`
-        : '';
-
       const lineIndices = lineKind === 'row' ? this.axisIndices.Row[lineIdx] : this.axisIndices.Column[lineIdx];
 
       // One outline color per region in the matched combo (see
@@ -706,7 +736,7 @@ export function applyMultiStarLineRules(PuzzleSolver) {
         : `The ${this._colorsPhrase(colors)} supply all ${lineNeeded} stars ${lineName} (amber-outlined) still needs, so the ${ownColor}-outlined region puts exactly ${starsText(lineCount)} in ${lineName}${restText} — every way to do that includes the marked ${cellWord}.`);
 
       return {
-        boardIdx,
+        boardIdx: level === 'strong' && this.boardIndices.length > 1 ? undefined : boardIdx,
         description,
         highlights: [],
         marks: forcedCells.map(idx => ({ idx, color: HINT_COLOR.TARGET_STAR })),
@@ -822,16 +852,13 @@ export function applyMultiStarLineRules(PuzzleSolver) {
       const targets = avail.filter(i => !covered.has(i));
       if (targets.length === 0) continue;
 
-      const lineWord = kind === 'row' ? 'row' : 'column';
-      const resolveWord = combo.length === 1 ? 'it resolves' : 'they resolve';
-      const boardsNote = this._describeBoards(combo.map(e => e.boardIdx));
       // One outline color per matched region -- see hintRegionLineQuotaFill.
       const colors = this._comboOutlineColors(combo.map(e => e.unit));
 
       candidates.push({
         boardIdx: undefined,
         description: this._withLead(this._levelLead('strong'), `${this._cap(this._lineName(kind, lineIdx))} (amber-outlined) still needs ${needed} `
-          + `star${needed === 1 ? '' : 's'}. The ${this._colorsPhrase(colors)} always `
+          + `star${needed === 1 ? '' : 's'}. The ${this._colorsPhraseWithBoards(combo.map(e => e.unit), colors)} always `
           + `put${combo.length === 1 ? 's' : ''} at least ${needed} there between them — so ${this._lineName(kind, lineIdx)} cannot hold a star anywhere else.`),
         highlights: [],
         marks: targets.map(idx => ({ idx, color: HINT_COLOR.TARGET })),
@@ -919,12 +946,7 @@ export function applyMultiStarLineRules(PuzzleSolver) {
     candidates.sort((a, b) => a.forcedCells[0] - b.forcedCells[0]);
 
     return candidates.map(({ unit, comboUnits, side, forcedCells, lineKind, lineIdx, lineNeeded, lineCount, restCount }) => {
-      const lineWord = lineKind === 'row' ? 'row' : 'column';
       const cellWord = forcedCells.length === 1 ? 'cell' : 'cells';
-      const itsAStar = forcedCells.length === 1 ? "it is a star" : "they are stars";
-      const restClause = side === 'outside'
-        ? `, leaving exactly ${restCount} star${restCount === 1 ? '' : 's'} for the rest of the region`
-        : '';
       const lineIndices = lineKind === 'row' ? this.axisIndices.Row[lineIdx] : this.axisIndices.Column[lineIdx];
 
       // One outline color per region in the matched combo -- see the
@@ -935,14 +957,14 @@ export function applyMultiStarLineRules(PuzzleSolver) {
       const ownColor = colors[comboUnits.findIndex(u => u === unit)];
 
       return {
-        boardIdx: unit.boardIdx,
+        boardIdx: undefined,
         // See the same-board sibling's identical comment on why this leads
         // with "no matter how... always" instead of asserting the region's
         // own guarantee flat, and names every region in the combo instead
         // of just this one -- the "combined with a region on another
         // board" clause used to leave that other region (and which board
         // it's on) unstated and unoutlined entirely.
-        description: this._withLead(this._levelLead('strong'), `The ${this._colorsPhrase(colors)} supply all ${lineNeeded} stars ${this._lineName(lineKind, lineIdx)} (amber-outlined) still needs, `
+        description: this._withLead(this._levelLead('strong'), `The ${this._colorsPhraseWithBoards(comboUnits, colors)} supply all ${lineNeeded} stars ${this._lineName(lineKind, lineIdx)} (amber-outlined) still needs, `
           + `so the ${ownColor}-outlined region puts exactly ${lineCount} star${lineCount === 1 ? '' : 's'} in ${this._lineName(lineKind, lineIdx)}${side === 'outside' ? `, leaving ${restCount} for the rest of the region` : ''} `
           + `— every way to do that includes the marked ${cellWord}.`),
         highlights: [],
@@ -983,15 +1005,15 @@ export function applyMultiStarLineRules(PuzzleSolver) {
     const candidateMap = new Map(); // "unitLabel|otherLabel" -> candidate, deduped across scopes
 
     for (const unit of this.units) {
-      const completionSets = this._unitCompletionsByLevel(unit, level)
-        .filter(combos => combos !== null && combos.length > 0);
-      if (completionSets.length === 0) continue;
+      const rawCompletionSets = this._unitCompletionsByLevel(unit, level);
+      if (!rawCompletionSets.some(combos => combos !== null && combos.length > 0)) continue;
 
       const sourceKind = this._unitKind(unit);
       const avail = unit.indices.filter(i => this.vState(i) === CELL.NONE);
       const scopes = unit.boardIdx !== undefined ? [unit.boardIdx] : this.boardIndices;
 
-      completionSets.forEach((combos, i) => {
+      rawCompletionSets.forEach((combos, i) => {
+        if (combos === null || combos.length === 0) return;
         // For 'intermediate', an "other" unit is only a fair candidate if
         // it's visible from THIS SAME scope's single-board viewpoint --
         // a region on a different board isn't something this particular
@@ -1020,15 +1042,20 @@ export function applyMultiStarLineRules(PuzzleSolver) {
           if (otherNeeded <= 0) continue;
 
           const otherSet = new Set(other.indices);
-          const allSatisfy = combos.every(combo =>
-            combo.filter(c => otherSet.has(c)).length === otherNeeded
-          );
+          let allSatisfy = true;
+          for (const combo of combos) {
+            let count = 0;
+            for (const c of combo) {
+              if (otherSet.has(c)) count++;
+            }
+            if (count !== otherNeeded) { allSatisfy = false; break; }
+          }
           if (!allSatisfy) continue;
 
           const unitSet = new Set(unit.indices);
           const targets = other.indices.filter(idx => !unitSet.has(idx) && this.vState(idx) === CELL.NONE);
           if (targets.length > 0) {
-            candidateMap.set(key, { unit, other, targets });
+            candidateMap.set(key, { unit, other, targets, scopeBoardIdx });
           }
         }
       });
@@ -1038,21 +1065,28 @@ export function applyMultiStarLineRules(PuzzleSolver) {
     if (candidates.length === 0) return null;
     candidates.sort((a, b) => (a.targets[0] ?? 0) - (b.targets[0] ?? 0));
 
-    const lead = level === 'intermediate' ? "Using only this board's regions, " : "Combining every board's regions, ";
+    const lead = this._levelLead(level);
     const coloredRef = (u, color) => this._unitKind(u) === "region"
       ? `the ${color}-outlined region` : `${this._unitRef(u)} (${color}-outlined)`;
-    return candidates.map(({ unit, other, targets }) => ({
-      description: `${lead}every way to place ${coloredRef(unit, 'blue')}'s remaining stars completely fills ${coloredRef(other, 'brown')}, so ${this._unitRef(other)} cannot hold a star anywhere else.`,
-      highlights: [],
-      marks: targets.map(idx => ({ idx, color: HINT_COLOR.TARGET })),
-      boardIdx: unit.boardIdx ?? other.boardIdx,
-      // Prototype: outline both units instead of filling the source's
-      // cells (the "other" unit previously had no visual treatment at
-      // all). See _outlineEntriesFor/_buildRegionOutlineSvg.
-      regionOutlines: [
-        ...this._outlineEntriesFor(unit, 'blue'),
-        ...this._outlineEntriesFor(other, 'brown'),
-      ],
-    }));
+    return candidates.map(({ unit, other, targets, scopeBoardIdx }) => {
+      const outlineFor = (u, color) => (level === 'intermediate' && u.boardIdx === undefined && scopeBoardIdx !== null)
+        ? [{ indices: u.indices, color, boardIdx: scopeBoardIdx }]
+        : this._outlineEntriesFor(u, color);
+      return {
+        description: `${lead}every way to place ${coloredRef(unit, 'blue')}'s remaining stars completely fills ${coloredRef(other, 'brown')}, so ${this._unitRef(other)} cannot hold a star anywhere else.`,
+        highlights: [],
+        marks: targets.map(idx => ({ idx, color: HINT_COLOR.TARGET })),
+        boardIdx: level === 'strong' && this.boardIndices.length > 1
+          ? undefined
+          : (unit.boardIdx ?? other.boardIdx ?? scopeBoardIdx ?? undefined),
+        // Prototype: outline both units instead of filling the source's
+        // cells (the "other" unit previously had no visual treatment at
+        // all). See _outlineEntriesFor/_buildRegionOutlineSvg.
+        regionOutlines: [
+          ...outlineFor(unit, 'blue'),
+          ...outlineFor(other, 'brown'),
+        ],
+      };
+    });
   };
 }

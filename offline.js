@@ -50,12 +50,19 @@ export async function downloadForOffline(onProgress) {
   navigator.storage?.persist?.().catch(() => {});
   const paths = await ask(worker, 'list');
   let full = false;
+  let cancelled = false;
   for (let done = 0; done < paths.length && !full; done += BATCH_SIZE) {
-    if (onProgress(done, paths.length) === false) break;
+    if (onProgress(done, paths.length) === false) {
+      cancelled = true;
+      break;
+    }
     ({ full } = await ask(worker, 'save', paths.slice(done, done + BATCH_SIZE)));
   }
+  if (cancelled) {
+    return { total: paths.length, missing: paths.length, full, cancelled: true, kept: false };
+  }
   const missing = await ask(worker, 'missing', paths);
-  return { total: paths.length, missing: missing.length, full, kept: await navigator.storage?.persisted?.() };
+  return { total: paths.length, missing: missing.length, full, cancelled: false, kept: await navigator.storage?.persisted?.() };
 }
 
 // What's saved already, or null if there's no worker yet.
@@ -100,25 +107,41 @@ export function setupOfflineDownload() {
   };
 
   button.addEventListener('click', async () => {
+    busy = true;
+    button.disabled = true;
     if (!toggle.checked) {
       toggle.checked = true;
       toggle.dispatchEvent(new Event('change'));
     }
-    busy = true;
-    button.disabled = true;
     show('Starting…', 'Downloading');
     try {
       const result = await downloadForOffline((done, total) => {
         show(`Downloaded ${done} of ${total} files. Keep this page open.`, 'Downloading');
         return toggle.checked; // switching caching off stops the download
       });
-      if (!toggle.checked) show(INTRO, 'Download');
+      if (!toggle.checked) {
+        // An in-flight save batch may have recreated a cache after caching was
+        // switched off; sweep again once the loop has settled.
+        if (typeof caches !== 'undefined') {
+          const keys = await caches.keys().catch(() => []);
+          await Promise.all(keys.filter((k) => k.startsWith('msb-')).map((k) => caches.delete(k)));
+        }
+        show(INTRO, 'Download');
+      }
       else if (result.missing === 0) show(readyText(result), 'Update');
       else if (result.full) show('This device ran out of storage space before everything was saved.', 'Retry');
       else show(`${result.missing} of ${result.total} files couldn't be saved. Check your connection and try again.`, 'Retry');
     } catch (err) {
-      console.warn('Offline download failed:', err);
-      show("The download didn't work. Check your connection, reload the page and try again.", 'Retry');
+      if (!toggle.checked) {
+        if (typeof caches !== 'undefined') {
+          const keys = await caches.keys().catch(() => []);
+          await Promise.all(keys.filter((k) => k.startsWith('msb-')).map((k) => caches.delete(k)));
+        }
+        show(INTRO, 'Download');
+      } else {
+        console.warn('Offline download failed:', err);
+        show("The download didn't work. Check your connection, reload the page and try again.", 'Retry');
+      }
     } finally {
       busy = false;
       button.disabled = false;

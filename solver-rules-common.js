@@ -174,8 +174,12 @@ export function applyCommonSolverRules(PuzzleSolver) {
 
         const setA = comboSets[i];
         const setB = comboSets[j];
+        if (setA.indices.size === 0 || setA.indices.size >= setB.indices.size) continue;
 
-        const isSubset = Array.from(setA.indices).every(idx => setB.indices.has(idx));
+        let isSubset = true;
+        for (const idx of setA.indices) {
+          if (!setB.indices.has(idx)) { isSubset = false; break; }
+        }
         if (!isSubset) continue;
 
         const targets = Array.from(setB.indices)
@@ -237,14 +241,31 @@ export function applyCommonSolverRules(PuzzleSolver) {
 
   p._regionSubsetByCapacity = function (maxSize, requirePair) {
     const combos = this._regionCapacityCombos(maxSize);
+    const byK = new Map();
+    for (const c of combos) {
+      if (c.indices.size === 0) continue;
+      let list = byK.get(c.K);
+      if (!list) { list = []; byK.set(c.K, list); }
+      list.push(c);
+    }
     const candidates = [];
-    for (const a of combos) {
-      for (const b of combos) {
-        if (a === b || a.K !== b.K) continue;
-        if (requirePair && a.regions.length === 1 && b.regions.length === 1) continue;
-        if (!Array.from(a.indices).every(idx => b.indices.has(idx))) continue;
-        const targets = Array.from(b.indices).filter(idx => !a.indices.has(idx));
-        if (targets.length > 0) candidates.push({ a, b, targets });
+    for (const group of byK.values()) {
+      for (const a of group) {
+        for (const b of group) {
+          if (a === b || a.boardIdx === b.boardIdx) continue;
+          if (a.indices.size >= b.indices.size) continue;
+          if (requirePair && a.regions.length === 1 && b.regions.length === 1) continue;
+          let isSubset = true;
+          for (const idx of a.indices) {
+            if (!b.indices.has(idx)) { isSubset = false; break; }
+          }
+          if (!isSubset) continue;
+          const targets = [];
+          for (const idx of b.indices) {
+            if (!a.indices.has(idx)) targets.push(idx);
+          }
+          if (targets.length > 0) candidates.push({ a, b, targets });
+        }
       }
     }
     if (candidates.length === 0) return null;
@@ -272,7 +293,7 @@ export function applyCommonSolverRules(PuzzleSolver) {
     if (candidates.length === 0) return null;
     candidates.sort((a, b) => a - b);
     return candidates.map(idx => ({
-      description: "No logical hint was found. Here is a nudge from the solution.",
+      description: "No logical hint was found. Here is a cell from the solution.",
       highlights: [],
       marks: [{ idx, color: HINT_COLOR.TARGET }],
       boardIdx: undefined
@@ -317,6 +338,7 @@ export function applyCommonSolverRules(PuzzleSolver) {
     let otherRemaining = 0;
     for (const otherIdx of touchedOther) {
       const otherStars = otherAxisIndices[otherIdx].filter(i => this.vState(i) === CELL.STAR).length;
+      if (otherStars > quota) return null;
       otherRemaining += quota - otherStars;
     }
     if (otherRemaining !== requiredCount) return null;
@@ -337,7 +359,7 @@ export function applyCommonSolverRules(PuzzleSolver) {
     const otherPhrase = this._describeLines(otherAxisLabel, touchedOther);
     const windowPhrase = this._describeLines(axisLabel, windowIdxs);
     const otherCount = touchedOther.size;
-    const starsPhrase = requiredCount === 1 ? 'the 1 star' : `the ${requiredCount} stars`;
+    const starsPhrase = requiredCount === 1 ? 'the star' : `the ${requiredCount} stars`;
     const satisfies = otherCount === 1 ? `that ${otherAxisLabel.toLowerCase()}`
       : otherCount === 2 ? `both ${otherAxisLabel.toLowerCase()}s`
       : `all of those ${otherAxisLabel.toLowerCase()}s`;
@@ -443,21 +465,35 @@ export function applyCommonSolverRules(PuzzleSolver) {
     return pairs;
   };
 
-  // Weak enumeration depends only on the union's own cells, so it's cached on
-  // exactly that state and survives across moves elsewhere on the board --
-  // most pairs are untouched by any single move. Cleared wholesale if it
-  // grows large, since each entry can hold many combos.
+  // Weak enumeration depends only on the union's own cells, so it's cached
+  // per union slot (latest state only) with a total-combo LRU cap matching
+  // _unitCompletionsCache so large 25x25 pairs cannot exhaust memory.
   p._regionPairCombos = function (union) {
-    if (!this._regionPairCombosCache || this._regionPairCombosCache.size > 5000) {
+    if (!this._regionPairCombosCache) {
       this._regionPairCombosCache = new Map();
+      this._regionPairCachedCombos = 0;
     }
-    const key = `${union.label}|${union.indices.map(i => this.vState(i)).join(',')}`;
-    let combos = this._regionPairCombosCache.get(key);
-    if (combos === undefined) {
-      combos = this._enumerateUnitCompletions(union, false, 2 * this.starsPerGroup);
-      this._regionPairCombosCache.set(key, combos);
+    const slot = union.label;
+    const stateKey = union.indices.map(i => this.vState(i)).join(',');
+    const cached = this._regionPairCombosCache.get(slot);
+    if (cached) {
+      this._regionPairCombosCache.delete(slot);
+      if (cached.stateKey === stateKey) {
+        this._regionPairCombosCache.set(slot, cached);
+        return cached.value;
+      }
+      this._regionPairCachedCombos -= cached.size;
     }
-    return combos;
+    const value = this._enumerateUnitCompletions(union, false, 2 * this.starsPerGroup);
+    const size = value?.length ?? 0;
+    this._regionPairCombosCache.set(slot, { stateKey, value, size });
+    this._regionPairCachedCombos += size;
+    for (const [oldSlot, old] of this._regionPairCombosCache) {
+      if (this._regionPairCachedCombos <= this.completionCacheMaxCombos || oldSlot === slot) break;
+      this._regionPairCombosCache.delete(oldSlot);
+      this._regionPairCachedCombos -= old.size;
+    }
+    return value;
   };
 
   // Every touching pair of unfinished regions as a synthetic union unit,
@@ -512,7 +548,7 @@ export function applyCommonSolverRules(PuzzleSolver) {
     const stars = `their ${need} remaining star${need === 1 ? '' : 's'}`;
     return wantStars
       ? `${intro} Every way to place ${stars} includes the marked cell${cellCount === 1 ? '' : 's'}.`
-      : `${intro} Placing ${stars} is unsolvable if a star is placed at ${cellCount === 1 ? 'the marked cell' : 'any of the marked cells'}.`;
+      : `${intro} ${stars[0].toUpperCase()}${stars.slice(1)} cannot fit if a star goes at ${cellCount === 1 ? 'the marked cell' : 'any of the marked cells'}.`;
   };
 
   p._regionPairPlacementHints = function (wantStars) {
@@ -687,8 +723,7 @@ export function applyCommonSolverRules(PuzzleSolver) {
           const at = count => count === 1 ? 'the marked cell' : 'any of the marked cells';
           if (have >= N) {
             forcedDots = avail;
-            why = { dots: `The cyan cells already have ${N === 1 ? 'their star' : `their ${N} stars`}, `
-              + `so a star at ${at(forcedDots.length)} is unsolvable.` };
+            why = { dots: `The cyan cells already have ${N === 1 ? 'their star' : `their ${N} stars`}.` };
           } else if (N === 1) {
             if (avail.length === 1) forcedStars = avail;
             for (let i = 0; i < n * n; i++) {
@@ -698,7 +733,7 @@ export function applyCommonSolverRules(PuzzleSolver) {
               // forcedStars is only ever populated when avail.length === 1,
               // so this branch is always singular.
               stars: `Only one cyan cell is open, so it is a star.`,
-              dots: `Placing it is unsolvable if a star is placed at ${at(forcedDots.length)}.`,
+              dots: `It cannot fit if a star goes at ${at(forcedDots.length)}.`,
             };
           } else {
             const combos = this._enumerateUnitCompletions({ indices: rem, label: 'regionAlgebra' }, false, N);
@@ -716,7 +751,7 @@ export function applyCommonSolverRules(PuzzleSolver) {
             ];
             why = {
               stars: `Every way to place them includes the marked ${forcedStars.length === 1 ? 'cell' : 'cells'}.`,
-              dots: `Placing them is unsolvable if a star is placed at ${at(forcedDots.length)}.`,
+              dots: `They cannot fit if a star goes at ${at(forcedDots.length)}.`,
             };
           }
           if (forcedStars.length === 0 && forcedDots.length === 0) continue;
@@ -740,22 +775,17 @@ export function applyCommonSolverRules(PuzzleSolver) {
           // still trace as a single seamless shape, same as
           // hintRegionPairStars's union.
           const pairHome = ua.boardIdx ?? ub.boardIdx;
-          const pairBoards = pairHome !== undefined ? [pairHome] : this.boardIndices;
+          const pairBoards = pairHome !== undefined
+            ? [pairHome]
+            : (cUnit.boardIdx !== undefined ? [cUnit.boardIdx] : this.boardIndices);
           const pairByBoard = new Map(pairBoards.map(b => [b, [...ua.indices, ...ub.indices]]));
           const regionOutlines = [...pairByBoard.entries()].map(([b, indices]) => ({ indices, color: 'blue', boardIdx: b }));
 
-          // A region only has geometric meaning on its own board, but its
-          // cells still exist (and still matter to this argument) on every
-          // board -- highlight them everywhere so the relationship is
-          // visible no matter which board the player is looking at. A
-          // row/column already looks identical on every board, so
-          // repeating its highlight on all of them is just noise -- show
-          // it once, on whichever board the blue outline is itself
-          // anchored to (a concrete region's board if either A or B is
-          // one, else the lowest board index the outline actually
-          // touches).
-          const fallbackBoard = ua.boardIdx ?? ub.boardIdx ?? [...pairByBoard.keys()].sort((x, y) => x - y)[0];
-          const cBoards = cUnit.boardIdx !== undefined ? this.boardIndices : [fallbackBoard];
+          // Highlight C on its own board (plus the pair's board when they differ),
+          // or on every board carrying the pair outline when C is a row/column.
+          const cBoards = cUnit.boardIdx !== undefined
+            ? [...new Set([cUnit.boardIdx, ...pairBoards])]
+            : pairBoards;
           const cColor = HINT_SOURCE_VARIANTS[1]; // brown
           // C's cells minus dots (see `live` above) -- a dot isn't part of
           // the "C lies entirely inside A∪B" argument, so it isn't part of
@@ -763,19 +793,18 @@ export function applyCommonSolverRules(PuzzleSolver) {
           const highlights = cBoards.flatMap(b => live.map(idx => ({ idx, color: cColor, boards: [b] })));
 
           // R gets the same per-cell board treatment as the blue outline
-          // (each cell shown on its owning unit's board, or the same
-          // fallback a row/col owner would use) -- just as a highlight
-          // instead of a separate outline entry.
+          // (each cell shown on its owning unit's board, or on pairBoards for
+          // a row/column owner).
           const rColor = HINT_SOURCE_VARIANTS[2]; // cyan
           for (const idx of rem) {
             const owner = aSet.has(idx) ? ua : ub;
-            const boards = owner.boardIdx !== undefined ? [owner.boardIdx] : [fallbackBoard];
+            const boards = owner.boardIdx !== undefined ? [owner.boardIdx] : pairBoards;
             for (const b of boards) highlights.push({ idx, color: rColor, boards: [b] });
           }
 
           // Marked cells are board-agnostic facts; show them on every
           // board the outline or either highlight actually appears on.
-          const allBoardsInvolved = new Set([...pairByBoard.keys(), ...cBoards, fallbackBoard]);
+          const allBoardsInvolved = new Set([...pairByBoard.keys(), ...cBoards]);
           const marksOn = [...allBoardsInvolved];
           const boardIdx = allBoardsInvolved.size === 1 ? marksOn[0] : undefined;
 
@@ -901,6 +930,9 @@ export function applyCommonSolverRules(PuzzleSolver) {
       const axis = kinds[0] === 'row' ? 'Row' : 'Column';
       return `${this._describeLines(axis, members.map(u => this._lineIdxOfUnit(u)))} (${outlined})`;
     }
+    if (!kinds.includes('region')) {
+      return `${this._unitRef(members[0])} and ${this._unitRef(members[1])} (both ${outlined})`;
+    }
     const line = members.find((u, i) => kinds[i] !== 'region');
     return `${this._unitRef(line)} and the region (both ${outlined})`;
   };
@@ -967,7 +999,7 @@ export function applyCommonSolverRules(PuzzleSolver) {
     }
     if (forcedDots.length > 0) {
       hints.push({
-        description: `${intro} That is unsolvable if a star is placed at ${forcedDots.length === 1 ? 'the marked cell' : 'any of the marked cells'}.`,
+        description: `${intro} ${quota === 1 ? 'It cannot fit' : 'They cannot fit'} if a star goes at ${forcedDots.length === 1 ? 'the marked cell' : 'any of the marked cells'}.`,
         highlights, regionOutlines, boardIdx,
         marks: forcedDots.map(idx => ({ idx, color: HINT_COLOR.TARGET, boards: involved })),
       });

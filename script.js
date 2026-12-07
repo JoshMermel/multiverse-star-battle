@@ -84,6 +84,8 @@ class StarBattleGame {
           this.setLoading(true);
           try {
             await this.loadCategory(catId, puzNum ?? this._getRememberedPuzzleNum(catId));
+            const nameEl = document.getElementById('bpb-current-name');
+            if (nameEl) nameEl.textContent = catId;
           } catch (err) {
             console.warn(`Could not open book '${catId}':`, err);
             unknownBook = true;
@@ -103,7 +105,7 @@ class StarBattleGame {
                 targetPuz: this._getRememberedPuzzleNum(target.id),
                 notice: `Couldn't open that book, so here is ${target.label}.`,
               }
-              : { targetPuz: puzNum },
+              : { targetPuz: puzNum ?? (catId ? this._getRememberedPuzzleNum(target.id) : 1) },
           }));
         }
       }
@@ -114,7 +116,11 @@ class StarBattleGame {
   }
 
   // Initialize game state for a new puzzle and render both boards.
-  async loadPuzzle(puzzleData, categoryId) {
+  async loadPuzzle(puzzleData, categoryId, loadToken) {
+    const token = loadToken ?? (this._loadToken = (this._loadToken || 0) + 1);
+    const uniqueId = await this.computePuzzleId(puzzleData);
+    if (this._loadToken !== token) return;
+
     // Flush the outgoing puzzle's timer progress before switching away —
     // currentPuzzleUniqueId and this.state are about to change, and
     // _persistTimerProgress needs the old ones to save against the right
@@ -124,11 +130,13 @@ class StarBattleGame {
     this._stashHistory();
     this._stopTimer();
 
-    await this._initPuzzleState(puzzleData, categoryId);
+    this._initPuzzleState(puzzleData, categoryId, uniqueId);
     this._renderBoards();
-    this._updateStarsBadges();
     this._updateBoardsMatchHelpText();
     this._syncPuzzleLoadBookkeeping(categoryId, puzzleData);
+    // After _syncPuzzleLoadBookkeeping so window.location.search already holds
+    // this puzzle's book/puzzle params for the How-to-Solve back links.
+    this._updateStarsBadges();
 
     this.solver = new PuzzleSolver(this);
     this._initTimerForPuzzle();
@@ -137,8 +145,8 @@ class StarBattleGame {
   // Populate all the plain game-state fields a fresh puzzle needs
   // (identity, geometry, solution, blank board/history). Doesn't touch the
   // DOM -- see _renderBoards for that.
-  async _initPuzzleState(puzzleData, categoryId) {
-    this.currentPuzzleUniqueId = await this.computePuzzleId(puzzleData);
+  _initPuzzleState(puzzleData, categoryId, uniqueId) {
+    this.currentPuzzleUniqueId = uniqueId;
     this.currentCategoryId = categoryId;
     this.currentPuzzle = puzzleData;
 
@@ -155,10 +163,11 @@ class StarBattleGame {
 
     this.state = new Array(this.n * this.n).fill(CELL.NONE);
     this.highlights = new Array(this.n * this.n).fill(null);
+    this._hasRenderedHighlights = false;
     this._marksHidden = false;
     this._syncMarksToggle?.();
-    this.history = [JSON.stringify(this.state)];
-    this.historyIdx = 0;
+    this.history = [];
+    this.historyIdx = -1;
   }
 
   // Tear down the old board DOM and build fresh containers/grids for
@@ -207,6 +216,7 @@ class StarBattleGame {
   // updating a nested <strong>, since the two versions' surrounding text
   // differs, not just the star count.
   _updateStarsBadges() {
+    if (!this.starsPerGroup || !this.regions) return;
     const starsBadge = document.getElementById('bpb-current-stars');
     if (starsBadge) {
       starsBadge.textContent = `${'★'.repeat(this.starsPerGroup)}`;
@@ -240,15 +250,14 @@ class StarBattleGame {
     const backQuery = (backBook && backPuzzle)
       ? `&book=${encodeURIComponent(backBook)}&puzzle=${encodeURIComponent(backPuzzle)}`
       : '';
+    const hash = isRegionless ? '#regionless' : '';
     const solve1Anchor = document.getElementById('help-solve1-link');
     if (solve1Anchor) {
-      const solve1File = isRegionless ? 'how_to_solve_regionless.md' : 'how_to_solve.md';
-      solve1Anchor.href = `doc.html?file=${solve1File}${backQuery}`;
+      solve1Anchor.href = `doc.html?file=how_to_solve.md${backQuery}${hash}`;
     }
     const solve2Anchor = document.getElementById('help-solve2-anchor');
     if (solve2Anchor) {
-      const solve2File = isRegionless ? 'how_to_solve2_regionless.md' : 'how_to_solve2.md';
-      solve2Anchor.href = `doc.html?file=${solve2File}${backQuery}`;
+      solve2Anchor.href = `doc.html?file=how_to_solve2.md${backQuery}${hash}`;
     }
   }
 
@@ -420,13 +429,18 @@ class StarBattleGame {
         this.applyState(idx, next);
       }
     } else {
+      let changed = false;
       for (const idx of this.draggedIndices) {
         if (this.state[idx] === CELL.NONE) {
-          this.applyState(idx, CELL.DOT, { suppressWinToast: true, debounceMs: 0 });
+          this.applyState(idx, CELL.DOT, { suppressWinToast: true, debounceMs: 0, deferSync: true });
+          changed = true;
         }
       }
-      // Validate board state after drag completes.
-      this.validate();
+      if (changed) {
+        this._renderHighlights();
+        this.validate();
+        this.saveCurrentState();
+      }
     }
 
     this.saveHistory();
@@ -479,7 +493,7 @@ class StarBattleGame {
   }
 
   // Apply state change to a cell, update visuals, validate, and persist.
-  applyState(idx, type, { suppressWinToast = false, debounceMs } = {}) {
+  applyState(idx, type, { suppressWinToast = false, debounceMs, deferSync = false } = {}) {
     if (this.voidCells?.has(idx)) return;
     const prev = this.state[idx];
     if (prev === type) return;
@@ -529,9 +543,17 @@ class StarBattleGame {
       this._suppressAutoFill = false;
     }
 
+    if (deferSync) return;
+
     // A cell holding a dot or star hides its mark (it stays in memory and
-    // returns if the dot goes), so refresh what's drawn.
-    this._renderHighlights();
+    // returns if the dot goes), so refresh what's drawn. Star edits can
+    // auto-dot or retract other cells, so re-render all highlights for those;
+    // single-cell dot/none edits only touch idx.
+    if (type === CELL.STAR || prev === CELL.STAR || !this._renderHighlightForIndex) {
+      this._renderHighlights();
+    } else {
+      this._renderHighlightForIndex(idx);
+    }
 
     this.validate({ suppressWinToast, debounceMs: delay });
     this.saveCurrentState();
@@ -602,7 +624,7 @@ class StarBattleGame {
     const slotFromLabel = DAILY_TIER_LABELS.indexOf(puzzleParam) + 1;
     let puzNum = (catId === 'daily' && slotFromLabel > 0)
       ? slotFromLabel
-      : parseInt(puzzleParam, 10) || 1;
+      : (puzzleParam !== null ? (parseInt(puzzleParam, 10) || 1) : null);
 
     if (catId === 'daily' && puzNum === 4 && !this.isSunday()) {
       puzNum = 3;

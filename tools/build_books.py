@@ -160,6 +160,8 @@ def load_specs():
     seen_out = {}
     for path in sorted(glob.glob(os.path.join(BOOKS_DIR, "*.toml"))):
         stem = os.path.splitext(os.path.basename(path))[0]
+        if stem == "ranges_proposed":
+            continue
         with open(path, "rb") as f:
             doc = tomllib.load(f)
         ranges = doc.get("ranges", {})
@@ -275,6 +277,8 @@ def _normalize_book(raw, ranges):
         raise BookError("`bonus_each` needs `groups`")
     if set(bonus) & set(bonus_each):
         raise BookError(f"tier(s) {sorted(set(bonus) & set(bonus_each))} in both `bonus` and `bonus_each`")
+    if raw.get("order_by_group") and not groups:
+        raise BookError("`order_by_group` needs `groups`")
     if raw.get("unsolved_extremes") and ("UNSOLVED" in bonus or "UNSOLVED" in bonus_each or "UNSOLVED" in raw.get("carry", [])):
         raise BookError("`unsolved_extremes` can't be combined with an UNSOLVED bonus/bonus_each/carry")
     # UNSOLVED bonus rows: the HARDEST are the ones with the fewest decided cells, i.e. the LOWEST score
@@ -601,22 +605,25 @@ def scan_source(source_rel, jobs, seed="1"):
                     if b in job.carry_boards:
                         job.carry_found[b] = (idx, tier)
             if tier == "UNSOLVED" and ext_jobs:
-                voids = row[bi].count(VOID_CHAR)
                 dg = tie_key(row)
-                for job in ext_jobs:
-                    if job.grouper and job.grouper.label(row[0]) is None:
-                        continue
-                    job.us_lowest.append((score, dg, idx))
-                    job.us_lowest.sort()
-                    del job.us_lowest[3:]
-                    if job.us_min is None or score < job.us_min:
-                        job.us_min, job.us_dense, job.us_sparse = score, None, None
-                    if score == job.us_min:
-                        tb = dg
-                        if job.us_dense is None or (voids, tb) < job.us_dense[:2]:
-                            job.us_dense = (voids, tb, idx)
-                        if job.us_sparse is None or (-voids, -tb) < job.us_sparse[:2]:   # opposite tie-break end, so
-                            job.us_sparse = (-voids, -tb, idx)                           # all-equal pools still give 2 rows
+                if dg not in seen:
+                    voids = row[bi].count(VOID_CHAR)
+                    for job in ext_jobs:
+                        if job.grouper and job.grouper.label(row[0]) is None:
+                            continue
+                        if any(old_dg == dg for _, old_dg, _ in job.us_lowest):
+                            continue
+                        job.us_lowest.append((score, dg, idx))
+                        job.us_lowest.sort()
+                        del job.us_lowest[3:]
+                        if job.us_min is None or score < job.us_min:
+                            job.us_min, job.us_dense, job.us_sparse = score, None, None
+                        if score == job.us_min:
+                            tb = dg
+                            if job.us_dense is None or (voids, tb) < job.us_dense[:2]:
+                                job.us_dense = (voids, tb, idx)
+                            if job.us_sparse is None or (-voids, -tb) < job.us_sparse[:2]:   # opposite tie-break end, so
+                                job.us_sparse = (-voids, -tb, idx)                           # all-equal pools still give 2 rows
             hits = []
             for job, k, lo, hi in by_tier.get(tier, ()):
                 if lo <= score <= hi:
@@ -705,6 +712,7 @@ def build_group(source_rel, specs, seed, dup_check):
                 else:
                     got = select_uniform_fast(job.cands[k], seg["min"], seg["max"], seg["count"], job.tk)
                 job.chosen.append((k, got))
+            job.cur_k = None
             for t in spec["bonus_each"]:
                 n = spec["bonus_each"][t]
                 flat = []
@@ -737,13 +745,17 @@ def build_group(source_rel, specs, seed, dup_check):
             live.append(job)
         except BookError as e:
             k = job.cur_k
-            seg = spec["segments"][k]
-            results.append((spec, False, [],
-                f"  ERROR {seg['tier']} [{seg['min']:g},{seg['max']:g}]: wanted {seg['count']}, "
-                f"pool only has {job.n_cands(k)} in range "
-                f"(pool tiers: {dict(job.pool_tier_counts)})\n"
-                + (f"  per-group availability: { {g: len(v) for g, v in job.cands[k].items()} }"
-                   if isinstance(job.cands[k], dict) else _shortfall_hint(seg, tier_scores[seg["tier"]]))))
+            if k is None:
+                results.append((spec, False, [],
+                    f"  ERROR bonus allocation: {e} (pool tiers: {dict(job.pool_tier_counts)})"))
+            else:
+                seg = spec["segments"][k]
+                results.append((spec, False, [],
+                    f"  ERROR {seg['tier']} [{seg['min']:g},{seg['max']:g}]: {e} "
+                    f"(wanted {seg['count']}, pool has {job.n_cands(k)} in range, "
+                    f"pool tiers: {dict(job.pool_tier_counts)})\n"
+                    + (f"  per-group availability: { {g: len(v) for g, v in job.cands[k].items()} }"
+                       if isinstance(job.cands[k], dict) else _shortfall_hint(seg, tier_scores[seg["tier"]]))))
 
     wanted = set()
     for job in live:
@@ -908,11 +920,12 @@ def _finish_job(job, header, rows, total, source_rel, dup_check):
     n_canon = None
     if dup_check:
         from puzzle_deduper import PuzzleDeduper
-        n = int(out_rows[0][header.index("N")])
+        n_idx = header.index("N")
         seen = set()
         n_canon = 0
         for r in out_rows:
-            fp = PuzzleDeduper._canonical_fingerprint([r[i] for i in boards_idx], n)
+            row_n = int(r[n_idx])
+            fp = (row_n, PuzzleDeduper._canonical_fingerprint([r[i] for i in boards_idx if r[i]], row_n))
             if fp in seen:
                 n_canon += 1
             seen.add(fp)

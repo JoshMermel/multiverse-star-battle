@@ -1,5 +1,14 @@
-data/tmp.csv
+data/tmp*.csv
 tools/*.csv
+
+# OS, editor, Python, and C build artifacts
+.DS_Store
+__pycache__/
+*.pyc
+.pytest_cache/
+.claude/
+tools/_build/
+tools/venv/
 
 # Generated puzzles not yet ready to serve from data/ -- staging area only,
 # never published.

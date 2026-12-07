@@ -144,3 +144,106 @@ test('25x25_mono #2010: 40 hints keep under 350 MB of live heap', { skip: !proce
   }
   assert.ok(peak < 350e6, `peak live heap ${(peak / 1e6).toFixed(0)} MB`);
 });
+
+test('mixed regioned + regionless puzzle does not falsely detect symmetry', () => {
+  const n = 4;
+  const regioned = 'AAABAAABCCCCDDDD';
+  const regionless = 'A'.repeat(n * n);
+  const solver = new PuzzleSolver({
+    n, starsPerGroup: 1, regions: [regioned, regionless],
+    state: Array(n * n).fill(CELL.NONE), solution: '.x.....xx.....x.',
+  });
+  assert.equal(solver.isMainDiagonalSymmetric, false);
+  assert.equal(solver.isAntiDiagonalSymmetric, false);
+  assert.equal(solver.crossboardRotation180, false);
+});
+
+test('alreadySolved is not padded with deduction hints when empty cells remain', () => {
+  const game = gameFrom('8x8_beginner');
+  for (let i = 0; i < game.solution.length; i++) {
+    if (game.solution[i] === 'x') game.state[i] = CELL.STAR;
+  }
+  const solver = new PuzzleSolver(game);
+  const first = solver.getHint();
+  const second = solver.getHint();
+  assert.equal(first.ruleKey, 'alreadySolved');
+  assert.equal(second.ruleKey, 'alreadySolved');
+});
+
+test('region-line guarantee scans handle >200k combos without stack overflow', () => {
+  const game = gameFrom('9x9_medium');
+  const solver = new PuzzleSolver(game);
+  const bigCombos = Array.from({ length: 200_000 }, () => [0, 2]);
+  solver._unitCompletionsByLevel = () => [bigCombos];
+  assert.doesNotThrow(() => solver._regionLineGuaranteesImpl('weak'));
+  assert.doesNotThrow(() => solver._regionLinePartitionGuaranteesImpl('weak'));
+});
+
+test('partialSubsetPhrase names row + column pairs without calling the column a region', () => {
+  const game = gameFrom('9x9_medium');
+  const solver = new PuzzleSolver(game);
+  const row0 = solver.units.find(u => solver._unitKind(u) === 'row');
+  const col0 = solver.units.find(u => solver._unitKind(u) === 'column');
+  const phrase = solver._partialSubsetPhrase({ members: [row0, col0] }, 'blue');
+  assert.doesNotMatch(phrase, /region/);
+  assert.match(phrase, /row/i);
+  assert.match(phrase, /column/i);
+});
+
+test('print selection rejects empty books and PDF info title uses Latin-1 bytes', async () => {
+  const { parsePuzzleSelection } = await import('../print-booklet.js');
+  const { PdfDocument } = await import('../pdf-writer.js');
+  assert.ok(parsePuzzleSelection('all', 0).error);
+  const pdf = new PdfDocument({ title: '8×8 Puzzles' });
+  pdf.addPage(612, 792);
+  const bytes = await pdf.toBytes();
+  // '×' is 0xD7 in Latin-1 (NOT UTF-8 0xC3 0x97).
+  let foundD7 = false, foundUtf8Cross = false;
+  for (let i = 0; i < bytes.length - 1; i++) {
+    if (bytes[i] === 0xD7) foundD7 = true;
+    if (bytes[i] === 0xC3 && bytes[i + 1] === 0x97) foundUtf8Cross = true;
+  }
+  assert.equal(foundD7, true);
+  assert.equal(foundUtf8Cross, false);
+});
+
+
+test('_cellsIncompatible does not double-count an already-placed star', () => {
+  const game = gameFrom('9x9_medium');
+  // Place one star in row 0 at col 0; col 8 (non-adjacent, same row) is empty.
+  // Quota is 2, so row 0 has 1 star and still has room for a second star at col 8.
+  game.state[0] = CELL.STAR;
+  const solver = new PuzzleSolver(game);
+  assert.equal(solver._cellsIncompatible(8, 0), false);
+  // Two empty cells in the same row with 1 star already placed still cannot BOTH be stars.
+  assert.equal(solver._cellsIncompatible(8, 4), true);
+});
+
+test('planBooklet fits default 1-10 answer key onto a single page', async () => {
+  const { planBooklet } = await import('../print-booklet.js');
+  const plan = planBooklet({
+    count: 10,
+    shape: { stars: 1, boards: 2, n: 8, hasRegions: true, hasVoids: false },
+    paper: 'letter',
+    perPage: 2,
+    includeKey: true,
+  });
+  assert.equal(plan.keyPages, 1);
+  assert.equal(plan.keyLayout.k, 10);
+});
+
+test('_formatTileQuotaFillHints leaves boardIdx undefined when tiles cross boards', () => {
+  const game = gameFrom('9x9_medium');
+  const solver = new PuzzleSolver(game);
+  const regOnB0 = solver.units.find(u => u.boardIdx === 0);
+  const hints = solver._formatTileQuotaFillHints([{
+    unit: regOnB0,
+    combo: [
+      { cells: [regOnB0.indices[0]], boardIdx: 0 },
+      { cells: [regOnB0.indices[1]], boardIdx: 1 },
+    ],
+    targets: [regOnB0.indices[2]],
+  }]);
+  assert.equal(hints.length, 1);
+  assert.equal(hints[0].boardIdx, undefined);
+});

@@ -60,11 +60,10 @@ export function applyMultiStarSyncRules(PuzzleSolver) {
 
     // Same wording as the 1★ _hintUnitsCoveredByRegions, plus "remaining"
     // since a region/line can already hold some of its stars here.
-    const N = unitCombo.length;
     const lineText = this._describeLines(axis, unitCombo.map(u => axis === "Row" ? Math.floor(u[0] / this.n) : u[0] % this.n));
     const regWord = touchingRegs.length === 1 ? 'region' : 'regions';
-    const description = N === 1
-      ? `All remaining stars for the outlined ${regWord} must be in ${lineText}.`
+    const description = requiredCount === 1
+      ? `The remaining star for the outlined ${regWord} must be in ${lineText}.`
       : `All remaining stars for the outlined ${regWord} must be in ${lineText}.`;
 
     return {
@@ -116,11 +115,10 @@ export function applyMultiStarSyncRules(PuzzleSolver) {
 
     // Same wording/fill as the 1★ _hintRegionsTrappedInUnits, plus
     // "remaining" since a region/line can already hold some of its stars.
-    const N = windowIndices.length;
     const lineText = this._describeLines(axis, windowIndices.map(u => axis === "Row" ? Math.floor(u[0] / this.n) : u[0] % this.n));
     const regWord = pinnedRegs.length === 1 ? 'region' : 'regions';
-    const description = N === 1
-      ? `All remaining stars for ${lineText} must be in the outlined ${regWord}.`
+    const description = requiredCount === 1
+      ? `The remaining star for ${lineText} must be in the outlined ${regWord}.`
       : `All remaining stars for ${lineText} must be in the outlined ${regWord}.`;
 
     return {

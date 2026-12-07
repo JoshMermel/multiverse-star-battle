@@ -2,8 +2,9 @@
    int solve2(const unsigned char *grid, int n, int cap, unsigned char *out)
    grid[r*n+c] = region id (0..n-1). Returns the number of solutions found (<= cap); each solution is n rows * 2 bytes (c1,c2) in out.
    Rules: exactly 2 stars per row, column and region; no two stars touching (incl. diagonally). */
+#include <stddef.h>
 #include <string.h>
-#define MAXN 16
+#define MAXN 32
 static int N, CAP, found;
 static const unsigned char *G;
 static unsigned char *OUT;
@@ -14,7 +15,8 @@ static int regleft[MAXN + 1][MAXN];   /* regleft[r][g] = cells of region g in ro
 static void rec(int r) {
     if (found >= CAP) return;
     if (r == N) {
-        for (int i = 0; i < N; i++) { OUT[found * 2 * N + 2 * i] = pick[i][0]; OUT[found * 2 * N + 2 * i + 1] = pick[i][1]; }
+        size_t base = (size_t)found * 2 * (size_t)N;
+        for (int i = 0; i < N; i++) { OUT[base + 2 * i] = pick[i][0]; OUT[base + 2 * i + 1] = pick[i][1]; }
         found++;
         return;
     }
@@ -50,12 +52,17 @@ static void rec(int r) {
 }
 
 int solve2(const unsigned char *grid, int n, int cap, unsigned char *out) {
+    if (!grid || !out || n < 1 || n > MAXN || cap < 1) return -2;
     N = n; CAP = cap; found = 0; G = grid; OUT = out;
     memset(colcnt, 0, sizeof colcnt); memset(regcnt, 0, sizeof regcnt);
     memset(regleft, 0, sizeof regleft);
     for (int r = n - 1; r >= 0; r--) {
         for (int g = 0; g < n; g++) regleft[r][g] = regleft[r + 1][g];
-        for (int c = 0; c < n; c++) regleft[r][grid[r * n + c]]++;
+        for (int c = 0; c < n; c++) {
+            unsigned char g = grid[r * n + c];
+            if (g >= n) return -2;
+            regleft[r][g]++;
+        }
     }
     rec(0);
     return found;
@@ -100,7 +107,8 @@ static void jpickcols(int r, int c0, int j) {
 
 static void jrow(int r) {
     if (r == JN) {
-        for (int i = 0; i < JN; i++) for (int j = 0; j < JK; j++) JOUT[jfound * JN * JK + i * JK + j] = jpick[i][j];
+        size_t base = (size_t)jfound * (size_t)JN * (size_t)JK;
+        for (int i = 0; i < JN; i++) for (int j = 0; j < JK; j++) JOUT[base + (size_t)i * (size_t)JK + j] = jpick[i][j];
         jfound++;
         return;
     }
@@ -111,14 +119,19 @@ static void jrow(int r) {
     jpickcols(r, 0, 0);
 }
 
-/* returns number of common solutions found (<= cap), or -1 if the node limit was exceeded before reaching cap */
+/* returns number of common solutions found (<= cap), -1 if node limit exceeded, or -2 on invalid arguments */
 int joint_solve(const unsigned char *grids, int nb, int n, int k, int cap, unsigned char *out, long node_limit) {
+    if (!grids || !out || nb < 1 || nb > MAXB || n < 1 || n > MAXN || k < 1 || k > n || cap < 1 || node_limit < 1) return -2;
     JN = n; JK = k; JNB = nb; JCAP = cap; jfound = 0; jnodes = 0; jlimit = node_limit; jabort = 0; JG = grids; JOUT = out;
     memset(jcol, 0, sizeof jcol); memset(jreg, 0, sizeof jreg); memset(jleft, 0, sizeof jleft);
     for (int b = 0; b < nb; b++)
         for (int r = n - 1; r >= 0; r--) {
             for (int g = 0; g < n; g++) jleft[b][r][g] = jleft[b][r + 1][g];
-            for (int c = 0; c < n; c++) jleft[b][r][grids[(b * n + r) * n + c]]++;
+            for (int c = 0; c < n; c++) {
+                unsigned char g = grids[(b * n + r) * n + c];
+                if (g >= n) return -2;
+                jleft[b][r][g]++;
+            }
         }
     jrow(0);
     if (jabort && jfound < cap) return -1;

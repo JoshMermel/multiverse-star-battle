@@ -33,11 +33,12 @@ export function applyMultiStarRules(PuzzleSolver) {
   // quota -- so it's reused unchanged; see _getMultiStarRuleList.)
   p._cellsIncompatible = function (a, b) {
     if (this._cellsAdjacent(a, b)) return true;
+    const needed = (this.vState(a) === CELL.STAR ? 0 : 1) + (this.vState(b) === CELL.STAR ? 0 : 1);
     const unitsB = new Set(this._unitsByCell[b]);
     for (const unit of this._unitsByCell[a]) {
       if (!unitsB.has(unit)) continue;
       const stars = unit.indices.filter(i => this.vState(i) === CELL.STAR).length;
-      if (this.starsPerGroup - stars <= 1) return true;
+      if (this.starsPerGroup - stars < needed) return true;
     }
     return false;
   };
@@ -60,17 +61,17 @@ export function applyMultiStarRules(PuzzleSolver) {
     if (this.internalRotation180 || this.crossboardRotation180) {
       // Just states the solution's symmetry, whether internal or cross-board
       // -- same as the 1★ hintSymmetryDeduction.
-      const description = `The solution has 180° rotational symmetry. A cell that "sees" its own rotation (shares a row/column, or a region with no room for both) cannot hold a star.`;
+      const description = `The solution has 180° rotational symmetry. A cell that touches its own rotation — or shares a row, column, or region with no room for both — cannot hold a star.`;
       trySeesOwnMirror(i => (n * n - 1) - i, description);
     }
 
     if (this.isMainDiagonalSymmetric) {
-      const description = `The solution is symmetric across the main diagonal (↘). A cell that "sees" its own reflection (shares a row/column, or a region with no room for both) cannot hold a star.`;
+      const description = `The solution is symmetric across the main diagonal (↘). A cell that touches its own reflection — or shares a row, column, or region with no room for both — cannot hold a star.`;
       trySeesOwnMirror(i => (i % n) * n + Math.floor(i / n), description);
     }
 
     if (this.isAntiDiagonalSymmetric) {
-      const description = `The solution is symmetric across the anti-diagonal (↙). A cell that "sees" its own reflection (shares a row/column, or a region with no room for both) cannot hold a star.`;
+      const description = `The solution is symmetric across the anti-diagonal (↙). A cell that touches its own reflection — or shares a row, column, or region with no room for both — cannot hold a star.`;
       trySeesOwnMirror(i => (n - 1 - i % n) * n + (n - 1 - Math.floor(i / n)), description);
     }
 
@@ -82,9 +83,9 @@ export function applyMultiStarRules(PuzzleSolver) {
     // incompatible (_cellsIncompatible), which is what's checked below
     // instead of plain adjacency-or-shared-region.
     const totalStars = n * this.starsPerGroup;
-    const tryDiagParity = (diagIndices, dirLabel) => {
+    const tryDiagParity = (diagIndices, diagName) => {
       const parity = totalStars % 2 === 0 ? 'even' : 'odd';
-      const reason = `The solution is symmetric across the ${dirLabel} diagonal`;
+      const reason = `The solution is symmetric across the ${diagName}`;
 
       const diagStars = diagIndices.filter(i => this.vState(i) === CELL.STAR).length;
       const diagEmpties = diagIndices.filter(i => this.vState(i) === CELL.NONE);
@@ -94,7 +95,7 @@ export function applyMultiStarRules(PuzzleSolver) {
         const idx = diagEmpties[0];
         const color = needStar ? HINT_COLOR.TARGET_STAR : HINT_COLOR.TARGET;
         results.push({
-          description: `${reason}, so by parity the diagonal needs an ${parity} number of stars — this cell ${needStar ? 'is a star' : 'cannot hold a star'}.`,
+          description: `${reason}, so it needs an ${parity} number of stars — this cell ${needStar ? 'is a star' : 'cannot hold a star'}.`,
           highlights: diagIndices.filter(i => this.vState(i) === CELL.STAR)
             .map(i => ({ idx: i, color: HINT_COLOR.SOURCE })),
           marks: [{ idx, color }],
@@ -107,7 +108,7 @@ export function applyMultiStarRules(PuzzleSolver) {
         ));
         if (!allIncompatible) return;
         results.push({
-          description: `${reason}, so by parity the diagonal needs an ${parity} number of stars — no other cell on the diagonal can hold a star.`,
+          description: `${reason}, so it needs an ${parity} number of stars — no other cell on it can hold a star.`,
           highlights: diagIndices.filter(i => this.vState(i) === CELL.STAR)
             .map(i => ({ idx: i, color: HINT_COLOR.SOURCE })),
           marks: diagEmpties.map(i => ({ idx: i, color: HINT_COLOR.TARGET })),
@@ -117,10 +118,10 @@ export function applyMultiStarRules(PuzzleSolver) {
     };
 
     if (this.isMainDiagonalSymmetric) {
-      tryDiagParity(Array.from({ length: n }, (_, k) => k * n + k), '↘');
+      tryDiagParity(Array.from({ length: n }, (_, k) => k * n + k), 'main diagonal (↘)');
     }
     if (this.isAntiDiagonalSymmetric) {
-      tryDiagParity(Array.from({ length: n }, (_, k) => k * n + (n - 1 - k)), '↙');
+      tryDiagParity(Array.from({ length: n }, (_, k) => k * n + (n - 1 - k)), 'anti-diagonal (↙)');
     }
 
     return results.length > 0 ? results : null;
@@ -193,14 +194,23 @@ export function applyMultiStarRules(PuzzleSolver) {
       this._applyStarPlacementDots(state, testIdx, boards);
       return state;
     };
-    return candidates.map(({ testIdx, broken, boardIdx }) => ({
-      boardIdx: singleBoard ? boardIdx : (broken.type === 'region' ? broken.boardIdx : undefined),
-      description: description + (singleBoard ? '' : this._boardsNeededNote(broken, sandboxForBoards(testIdx))),
-      highlights: [],
-      marks: [{ idx: testIdx, color: HINT_COLOR.TARGET }],
-      // Same treatment as hintLookaheadHalf's identical broken-unit outline.
-      regionOutlines: this._outlineEntriesFor(broken, 'blue'),
-    }));
+    return candidates.map(({ testIdx, broken, boardIdx }) => {
+      const needed = singleBoard || broken.type === 'adjacency'
+        ? null
+        : this._boardsNeededForBreak(broken, sandboxForBoards(testIdx));
+      return {
+        boardIdx: singleBoard
+          ? boardIdx
+          : (needed && needed.length > 1 ? undefined : (broken.type === 'region' ? broken.boardIdx : undefined)),
+        description: broken.type === 'adjacency'
+          ? `Placing a star at the marked cell would force two stars to touch.`
+          : description + (singleBoard ? '' : this._boardsNeededNoteFor(broken, needed)),
+        highlights: [],
+        marks: [{ idx: testIdx, color: HINT_COLOR.TARGET }],
+        // Same treatment as hintLookaheadHalf's identical broken-unit outline.
+        regionOutlines: this._outlineEntriesFor(broken, 'blue'),
+      };
+    });
   };
 
   p.hintLookaheadDotsSingleBoard = function () {

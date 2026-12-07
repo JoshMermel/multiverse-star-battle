@@ -235,7 +235,7 @@ export function applyHistory(GameClass) {
 
   // Clear all saved puzzle data and reset active board.
   p._clearAllSaveData = async function () {
-    await storageManager.clearAllPuzzleData();
+    const result = await storageManager.clearAllPuzzleData();
     this._histories?.clear();
 
     if (this.state) {
@@ -250,7 +250,11 @@ export function applyHistory(GameClass) {
       this._resetTimer();
     }
 
-    this.showToast('Cleared all puzzle saves.', 'info');
+    if (result && result.cloudCleared === false) {
+      this.showToast("Cleared local saves; cloud saves will clear when you're back online.", 'info', 6000);
+    } else {
+      this.showToast('Cleared all puzzle saves.', 'info');
+    }
   };
 
   // Mark puzzle as solved and update UI.
@@ -276,6 +280,7 @@ export function applyHistory(GameClass) {
     const elapsed = this.timerStartTime
       ? Math.floor((Date.now() - this.timerStartTime) / 1000)
       : this.timerElapsedTime;
+    if (elapsed === 0 && storageManager.getElapsedTime(this.currentPuzzleUniqueId) === null) return;
     storageManager.saveElapsedTime(this.currentPuzzleUniqueId, elapsed);
   };
 }

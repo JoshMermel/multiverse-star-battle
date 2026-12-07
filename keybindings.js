@@ -157,6 +157,7 @@ export function applyKeybindings(GameClass) {
     const effective = effectiveBindings(loadStoredBindings(safeStorage));
     const action = findKeyAction(effective, e);
     if (!action) return;
+    if (action.needsMarks && !this._highlightsEnabled()) return;
     e.preventDefault();
     if (e.repeat && !action.repeat) return;
     this._runKeyAction(action);
@@ -169,8 +170,8 @@ export function applyKeybindings(GameClass) {
     const [kind, arg] = action.id.split(':');
     if (action.needsMarks && !this._highlightsEnabled()) return;
     switch (kind) {
-      case 'prevPuzzle': this.stepPuzzle?.(-1); break;
-      case 'nextPuzzle': this.stepPuzzle?.(1); break;
+      case 'prevPuzzle': click('#prev-puz'); break;
+      case 'nextPuzzle': click('#next-puz'); break;
       case 'undo': click('.ctrl-undo'); break;
       case 'redo': click('.ctrl-redo'); break;
       case 'reset': click('.ctrl-reset'); break;

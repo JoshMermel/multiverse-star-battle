@@ -50,3 +50,11 @@ class PuzzleDeduper:
 
     def register(self, boards, n):
         self._seen.add(self._canonical_fingerprint(boards, n))
+
+    def add_if_new(self, boards, n):
+        """Canonicalize once: returns True and registers if new, False if duplicate."""
+        fp = self._canonical_fingerprint(boards, n)
+        if fp in self._seen:
+            return False
+        self._seen.add(fp)
+        return True

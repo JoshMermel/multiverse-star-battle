@@ -37,3 +37,71 @@ def test_joint_c_solver_agrees_with_cpsat():
             gen._try_generate()
             grids += got
         assert set(joint_solutions(grids, n, stars, cap=10**6)) == get_all_solutions_multi(grids, n, stars)
+
+
+def test_fast_solve_bounds_validation():
+    """fast_solve must reject out-of-range n, board counts, lengths, and region ids cleanly."""
+    import pytest
+    from fast_solve import MAXB, MAXN, joint_solutions, solutions2
+    with pytest.raises(ValueError):
+        solutions2([0] * ((MAXN + 1) ** 2), MAXN + 1)
+    with pytest.raises(ValueError):
+        solutions2([0, 1, 2, 99], 2)
+    with pytest.raises(ValueError):
+        joint_solutions([[0, 0, 1, 1]] * (MAXB + 1), 2, 1)
+    with pytest.raises(ValueError):
+        joint_solutions([[0, 1, 2]], 2, 1)
+
+
+def test_scorer_symmetry_injectivity_and_error_propagation():
+    """Mixed regioned + regionless boards must not falsely trigger symmetry, and raise_on_error surfaces bugs."""
+    import pytest
+    from scorer.puzzle import StarBattlePuzzle
+    from scorer.composite_scorer import CompositeScorer
+
+    n = 4
+    p = StarBattlePuzzle(n, ["AAABAAABCCCCDDDD", "A" * (n * n)], ".x.....xx.....x.", "mixed")
+    assert not p.has_main_diagonal_symmetry
+    assert not p.has_anti_diagonal_symmetry
+    assert not p.has_crossboard_rotation_180
+
+    # Bogus solution triggers ValueError when raise_on_error=True instead of being swallowed.
+    bad = StarBattlePuzzle(4, ["AABBAABBCCDDCCDD"], "x" + "." * 15, "bad")
+    scorer = CompositeScorer()
+    with pytest.raises(ValueError):
+        scorer.solve(bad, raise_on_error=True)
+
+
+def test_check_pool_unique_handles_regionless_and_six_boards():
+    """check_pool_unique.check handles regionless boards (set return) and >4-board CSVs."""
+    import csv, os
+    import check_pool_unique
+
+    root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    with open(os.path.join(root, "data", "9x9_regionless_beginner.csv"), newline="") as f:
+        row = next(csv.DictReader(f))
+    name, status = check_pool_unique.check(row)
+    assert name == row["name"] and status == "ok"
+
+    with open(os.path.join(root, "data", "half_dozen.csv"), newline="") as f:
+        row6 = next(csv.DictReader(f))
+    name6, status6 = check_pool_unique.check(row6)
+    assert name6 == row6["name"] and status6 == "ok"
+
+
+def test_cells_incompatible_does_not_double_count_placed_star():
+    """_cells_incompatible must count only NEW stars when one cell already holds a star."""
+    from scorer.puzzle import StarBattlePuzzle
+    from scorer.composite_scorer import CompositeScorer
+
+    n = 9
+    # Simple 9-region 9x9 layout (each row is a region — enough to test row/region quota logic).
+    board = "".join(ALPHABET[r] * n for r in range(n))
+    sol = "." * (n * n)
+    p = StarBattlePuzzle(n, [board], sol, "test", stars_per_unit=2)
+    p.grid[0] = "x"  # 1 star placed in row 0 / region A
+    scorer = CompositeScorer()
+    # Cell 8 is non-adjacent in row 0; placing a star at 8 brings row 0 to 2 == quota (compatible).
+    assert scorer._cells_incompatible(p, 8, 0) is False
+    # Two empty cells in row 0 still cannot BOTH be stars when 1 star is already placed.
+    assert scorer._cells_incompatible(p, 8, 4) is True

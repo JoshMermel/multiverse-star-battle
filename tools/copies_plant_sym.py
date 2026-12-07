@@ -11,21 +11,26 @@ solution across copies (0 hits in 20k solvable boards), which is what this tries
 import sys, os, math, random, time
 import numpy as np
 HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, HERE)
-from board_utils import ALPHABET, get_transformation_maps, TRANSFORM_NAMES
+from board_utils import ALPHABET, get_transformation_maps, TRANSFORM_NAMES, canonical_relabel
+from filter import board_contains_swastika
 import copies_plant as cp
 
 
 def symmetric_start(n, sym_name, stars, rng_seed):
     import random as _r
     from symmetric_generator import SymmetricGenerator
+    saved_state = _r.getstate()
     _r.seed(rng_seed)
-    gen = SymmetricGenerator(n, symmetry_type=sym_name, translation_type='none', stars_per_unit=stars)
-    for _ in range(2000):
-        got = []
-        gen._make_result = lambda grid, *a, **k: got.append(list(grid)) or None
-        gen._try_generate()
-        if got: return got[0]
-    return None
+    try:
+        gen = SymmetricGenerator(n, symmetry_type=sym_name, translation_type='none', stars_per_unit=stars)
+        for _ in range(2000):
+            got = []
+            gen._make_result = lambda grid, *a, **k: got.append(list(grid)) or None
+            gen._try_generate()
+            if got: return got[0]
+        return None
+    finally:
+        _r.setstate(saved_state)
 
 
 def plant_sym(M, S0, n, stars, rng, maps, nb, sigma, lab0, iters=200000, t0=0.8, t1=0.05, size_bias=0.0):
@@ -96,6 +101,8 @@ def parse(cls):
         for L in (2, 1):
             c = "_".join(toks[i:i + L])
             if c in TRANSFORM_NAMES: parts.append(c); i += L; break
+        else:
+            raise ValueError(f"Unrecognized transform token at {toks[i:]!r} in {cls!r}")
     return (0,) + tuple(TRANSFORM_NAMES.index(p) for p in parts)
 
 
@@ -118,18 +125,21 @@ if __name__ == "__main__":
         lab = plant_sym(M, S0, n, stars, rng, maps, nb, sigma, lab0, iters, size_bias=float(os.environ.get('SIZE_BIAS', '0')))
         if lab is None: continue
         planted += 1
-        c, ok = cp.evaluate(M, lab, S0, n, stars, maps); valid += ok; hist[min(c, 9)] = hist.get(min(c, 9), 0) + 1
-        if ok and os.environ.get("OUT"):
-            from board_utils import canonical_relabel
+        c, ok = cp.evaluate(M, lab, S0, n, stars, maps); hist[min(c, 9)] = hist.get(min(c, 9), 0) + 1
+        if ok:
             boards = []
             for g in M:
                 gr = [0] * (n * n)
                 for u in range(n * n): gr[int(maps[g][u])] = lab[u]
                 boards.append(canonical_relabel("".join(ALPHABET[v] for v in gr)))
-            import csv
-            new = not os.path.exists(os.environ["OUT"])
-            with open(os.environ["OUT"], "a", newline="") as fh:
-                w = csv.writer(fh, lineterminator="\n")
-                if new: w.writerow(["name", "N"] + [f"board_{i+1}" for i in range(len(M))] + ["solution"])
-                w.writerow([f"puzzle_{os.getpid() * 100000 + tr}_diag_{cls}", n] + boards + ["".join('x' if c2 in S0 else '.' for c2 in range(n * n))])
+            if any(board_contains_swastika(b, n) for b in boards):
+                continue
+            valid += 1
+            if os.environ.get("OUT"):
+                import csv
+                new = not os.path.exists(os.environ["OUT"])
+                with open(os.environ["OUT"], "a", newline="") as fh:
+                    w = csv.writer(fh, lineterminator="\n")
+                    if new: w.writerow(["name", "N"] + [f"board_{i+1}" for i in range(len(M))] + ["solution"])
+                    w.writerow([f"puzzle_{os.getpid() * 100000 + tr}_diag_{cls}", n] + boards + ["".join('x' if c2 in S0 else '.' for c2 in range(n * n))])
     print(f"{cls} {sym_name} n={n}: started {started}, planted {planted}, valid puzzles {valid} of {trials} trials in {time.time()-t:.0f}s; |I| hist {dict(sorted(hist.items()))}")

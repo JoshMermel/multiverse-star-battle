@@ -87,13 +87,26 @@ export function applyPrint(GameClass) {
 
     // Keep the error line, summary and Download button in step with the form.
     let refreshToken = 0;
+    let building = false;
     const refresh = async () => {
       const token = ++refreshToken;
-      const { booklet, ids, error } = await readForm();
+      let form;
+      try {
+        form = await readForm();
+      } catch (err) {
+        if (token !== refreshToken) return;
+        console.error('[print] failed to load print module:', err);
+        errorEl.hidden = false;
+        errorEl.textContent = 'Could not load the PDF generator. Check your connection and try again.';
+        summaryEl.textContent = '';
+        downloadBtn.disabled = true;
+        return;
+      }
+      const { booklet, ids, error } = form;
       if (token !== refreshToken) return; // a newer edit superseded this one
       errorEl.hidden = !error;
       errorEl.textContent = error ?? '';
-      downloadBtn.disabled = Boolean(error);
+      downloadBtn.disabled = building || Boolean(error);
       if (error) { summaryEl.textContent = ''; return; }
 
       const puzzles = ids.map(id => toBookletPuzzle(this.loadedPuzzles[id - 1]));
@@ -125,13 +138,15 @@ export function applyPrint(GameClass) {
       setTimeout(() => URL.revokeObjectURL(url), 10000);
     };
 
+    const IDLE_LABEL = 'Download PDF';
     downloadBtn.addEventListener('click', async () => {
-      const { booklet, ids, error } = await readForm();
-      if (error) return;
+      if (building || downloadBtn.disabled) return;
+      building = true;
       downloadBtn.disabled = true;
-      const idleLabel = downloadBtn.textContent;
       downloadBtn.textContent = 'Building…';
       try {
+        const { booklet, ids, error } = await readForm();
+        if (error) return;
         const category = this.categories.find(c => c.id === this.currentCategoryId);
         const group = category?.group && category.group !== '__ungrouped__' ? `${category.group} - ` : '';
         const bookLabel = `${group}${category?.label ?? this.currentCategoryId}`;
@@ -143,15 +158,22 @@ export function applyPrint(GameClass) {
           includeKey: keyToggle.checked,
           axisLabels: labelsToggle.checked,
         });
-        const rangeName = selectionInput.value.replace(/\s+/g, '').replace(/[^0-9a-z,-]/gi, '').replace(/,/g, '_').slice(0, 40);
+        const rangeName = selectionInput.value
+          .replace(/\s+/g, '')
+          .replace(/–/g, '-')
+          .replace(/;/g, ',')
+          .replace(/[^0-9a-z,-]/gi, '')
+          .replace(/,/g, '_')
+          .slice(0, 40) || 'selection';
         saveBlob(bytes, `${this.currentCategoryId}-puzzles-${rangeName}.pdf`);
         close();
       } catch (err) {
         console.error('[print] failed to build booklet:', err);
         this.showToast('Sorry, the PDF could not be created.', 'error');
       } finally {
-        downloadBtn.textContent = idleLabel;
-        downloadBtn.disabled = false;
+        building = false;
+        downloadBtn.textContent = IDLE_LABEL;
+        await refresh();
       }
     });
 

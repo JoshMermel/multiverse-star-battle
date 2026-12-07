@@ -40,8 +40,9 @@ function startWorker(network = {}) {
     clients: { claim: async () => {} },
   };
   const context = vm.createContext({ self, caches, fetch, URL, console: { warn() {} } });
-  vm.runInContext(`${SOURCE}\n;this.APP_SHELL = APP_SHELL;`, context);
+  vm.runInContext(`${SOURCE}\n;this.APP_SHELL = APP_SHELL; this.PINNED_LIBRARIES = PINNED_LIBRARIES;`, context);
   worker.shell = [...context.APP_SHELL];
+  worker.libraries = [...context.PINNED_LIBRARIES];
 
   // Sends a "Download for offline" message and resolves with the answer.
   worker.ask = async (offline, paths) => {
@@ -78,9 +79,10 @@ function startWorker(network = {}) {
   return worker;
 }
 
-// Every shell file, the manifest and the guides, each with its path as its body.
+// Every shell file, pinned library, the manifest and the guides, each with its path as its body.
 function site() {
-  const files = [...startWorker().shell, 'doc.html', 'changelog.md', 'data/manifest.json'];
+  const w = startWorker();
+  const files = [...w.shell, ...w.libraries, 'doc.html', 'changelog.md', 'data/manifest.json'];
   return Object.fromEntries(files.map((path) => [new URL(path, ROOT).href, path]));
 }
 
@@ -145,7 +147,7 @@ test('files outside the shell are fetched fresh, with the last copy as the offli
 // --- Download for offline play ---
 
 const BOOKS = ['data/a.csv', 'data/b.csv', ...['beginner', 'medium', 'hard', 'expert'].map((tier) => `data/daily_${tier}.csv`)];
-const GUIDE_FILES = ['how_to_solve.md', 'how_to_solve2.md', 'how_to_solve_regionless.md', 'how_to_solve2_regionless.md'];
+const GUIDE_FILES = ['how_to_solve.md', 'how_to_solve2.md', 'design.md'];
 
 // A site with two books, and guides showing three pictures between them.
 function fullSite() {
@@ -208,4 +210,16 @@ test('downloading never replaces individual shell files', async () => {
 
 test('the library doc.html loads is the one the worker saves', async () => {
   assert.ok(SOURCE.includes(`'${MARKED}'`), MARKED);
+});
+
+test('a blocked CDN library does not stop the app shell from updating', async () => {
+  const network = site();
+  const sw = startWorker(network);
+  await sw.install();
+  // Remove the Firebase CDN files from the network and update a local shell file.
+  for (const url of sw.libraries) delete network[url];
+  network[`${ROOT}script.js`] = 'updated-script';
+  await sw.request('./', { mode: 'navigate' });
+  sw.offline = true;
+  assert.equal((await sw.request('script.js')).body, 'updated-script');
 });

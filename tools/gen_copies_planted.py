@@ -17,7 +17,7 @@ from collections import Counter
 from concurrent.futures import ProcessPoolExecutor
 import numpy as np
 HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, HERE)
-from board_utils import ALPHABET, get_transformation_maps, TRANSFORM_NAMES, canonical_relabel
+from board_utils import ALPHABET, get_transformation_maps, TRANSFORM_NAMES, canonical_relabel, board_columns
 from filter import board_contains_swastika
 import copies_plant as cp
 csv.field_size_limit(10**9)
@@ -100,11 +100,15 @@ def main():
     a = ap.parse_args()
     n = a.n; maps, _ = setup(n)
     classes = a.classes or [c for c in CLASSES if class_info(c, n)[2] == 'plain' or (a.include_groups and class_info(c, n)[2] == 'group')]
+    board_counts = {len(parse(c)) for c in classes}
+    if len(board_counts) != 1:
+        raise ValueError(f"All classes must have the same board count; got {sorted(board_counts)} for {classes}")
+    n_boards = next(iter(board_counts))
     print("classes:", classes, flush=True)
     seen = {}
     for f in a.known:
         for r in csv.DictReader(open(f, newline="")):
-            bs = [r[k] for k in ("board_1", "board_2", "board_3", "board_4") if r.get(k)]
+            bs = [r[k] for k in board_columns(r) if r.get(k)]
             seen[canon_key(bs, maps, n)] = None
     have = {c: [] for c in classes}; allst = {c: Counter() for c in classes}
     t00 = time.time()
@@ -121,7 +125,7 @@ def main():
             print(f"round {rnd+1} ({time.time()-t00:.0f}s): " + ", ".join(f"{c}={len(have[c])}" for c in classes), flush=True)
     for c in classes: print(f"  {c}: {dict(allst[c])}")
     with open(a.out, "w", newline="") as f:
-        w = csv.writer(f, lineterminator="\n"); w.writerow(["name", "N", "board_1", "board_2", "board_3", "board_4", "solution"])
+        w = csv.writer(f, lineterminator="\n"); w.writerow(["name", "N"] + [f"board_{i+1}" for i in range(n_boards)] + ["solution"])
         i = 0
         for c in classes:
             for boards, sol in have[c]:

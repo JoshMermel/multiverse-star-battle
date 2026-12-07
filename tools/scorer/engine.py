@@ -81,7 +81,7 @@ class ScorerCore:
 
     # -- Core solver ----------------------------------------------------------
 
-    def solve(self, puzzle):
+    def solve(self, puzzle, raise_on_error=False):
         """
         Attempts to solve the puzzle using the rule list in order.
         Returns (is_solved, total_score, max_tier). For an UNSOLVED puzzle,
@@ -114,6 +114,8 @@ class ScorerCore:
                 if round_changes == 0:
                     break
         except ValueError as e:
+            if raise_on_error:
+                raise
             if self.verbose:
                 print(f"  ERROR: {e}")
             return False, -999, "UNSOLVED"
@@ -173,13 +175,8 @@ class ScorerCore:
             u for u in p.units if u["board_idx"] is None or u["board_idx"] == visible_board_idx
         ]
 
-        for unit in units:
-            if not self._unit_has_valid_completion(p, unit, visible_board_idx=visible_board_idx):
-                return True
-
-        # _unit_has_valid_completion returns True once a unit is already at
-        # quota, so it doesn't itself catch a unit that's gone OVER quota --
-        # check that separately.
+        # Cheap O(n^2) checks first: over-quota and adjacent stars short-circuit
+        # immediately without running backtracking completions.
         for unit in units:
             stars = sum(1 for i in unit["indices"] if p.grid[i] == "x")
             if stars > quota:
@@ -189,6 +186,11 @@ class ScorerCore:
             if val == "x":
                 if any(p.grid[nb] == "x" for nb in p._neighbor_map[i]):
                     return True
+
+        for unit in units:
+            if not self._unit_has_valid_completion(p, unit, visible_board_idx=visible_board_idx):
+                return True
+
         return False
 
     def _find_broken_unit_single_board(self, p, b_idx):
@@ -375,34 +377,6 @@ class ScorerCore:
         try_from(0)
         return valid
 
-    def _combo_respects_capacity(self, p, combo, unit, visible_board_idx):
-        """
-        Shared by _enumerate_unit_completions (strong mode) and
-        _unit_has_valid_completion below: does placing `combo` (a complete,
-        already adjacency-valid set of `unit`'s remaining stars) push any
-        OTHER row/column/region past its star quota? (`unit` itself is
-        exact by construction, so it's skipped.) Always checks against
-        p.stars_per_unit, never a caller-supplied `quota` override -- see
-        _enumerate_unit_completions' own docstring on why that's never
-        overridden.
-        """
-        other_unit_counts = {}
-        for cell in combo:
-            for other_unit in p.units_by_cell[cell]:
-                if other_unit["label"] == unit["label"]:
-                    continue
-                if (visible_board_idx is not None
-                        and other_unit["board_idx"] is not None
-                        and other_unit["board_idx"] != visible_board_idx):
-                    continue
-                other_unit_counts.setdefault(other_unit["label"], [0, other_unit])
-                other_unit_counts[other_unit["label"]][0] += 1
-        for add_count, other_unit in other_unit_counts.values():
-            existing = sum(1 for i in other_unit["indices"] if p.grid[i] == "x")
-            if existing + add_count > p.stars_per_unit:
-                return False
-        return True
-
     def _unit_has_valid_completion(self, p, unit, quota=None, visible_board_idx=None):
         """
         Cheap existence-only counterpart to _enumerate_unit_completions
@@ -432,53 +406,77 @@ class ScorerCore:
         if needed <= 0:
             return True
 
-        avail = [i for i in indices if p.grid[i] is None]
+        avail = [
+            i for i in indices
+            if p.grid[i] is None and not any(self._cells_adjacent(p, s, i) for s in stars)
+        ]
         if len(avail) < needed:
             return False
 
+        # Precompute crossing-unit remaining capacity so doomed partial combos
+        # prune incrementally instead of only at the leaf.
+        unit_label = unit["label"]
+        p_quota = p.stars_per_unit
+        remaining_capacity = {}
+        cell_other_units = {}
+        for cell in avail:
+            touched = []
+            for other_unit in p.units_by_cell[cell]:
+                olabel = other_unit["label"]
+                if olabel == unit_label:
+                    continue
+                if visible_board_idx is not None and other_unit["board_idx"] is not None and other_unit["board_idx"] != visible_board_idx:
+                    continue
+                touched.append(olabel)
+                if olabel not in remaining_capacity:
+                    existing = sum(1 for i in other_unit["indices"] if p.grid[i] == "x")
+                    remaining_capacity[olabel] = p_quota - existing
+            cell_other_units[cell] = touched
+
+        added_count = {}
         chosen = []
 
         def try_from(start):
             if len(chosen) == needed:
-                return self._combo_respects_capacity(p, chosen, unit, visible_board_idx)
+                return True
             if len(avail) - start < needed - len(chosen):
                 return False
             for i in range(start, len(avail)):
                 cell = avail[i]
-                if any(self._cells_adjacent(p, s, cell) for s in stars):
-                    continue
                 if any(self._cells_adjacent(p, c, cell) for c in chosen):
                     continue
+                touched = cell_other_units[cell]
+                over = False
+                for olabel in touched:
+                    if added_count.get(olabel, 0) + 1 > remaining_capacity[olabel]:
+                        over = True
+                        break
+                if over:
+                    continue
+                for olabel in touched:
+                    added_count[olabel] = added_count.get(olabel, 0) + 1
                 chosen.append(cell)
                 if try_from(i + 1):
                     return True
                 chosen.pop()
+                for olabel in touched:
+                    added_count[olabel] -= 1
             return False
 
         return try_from(0)
 
     def _cached_on_grid(self, p, cache_attr, compute_fn):
         """
-        Small memoization helper: several expensive computations (unit
-        completion enumeration, tiling scans, region/line guarantee
-        tallies) independently trigger the SAME work when called more than
-        once against an unchanged grid -- e.g. rule_unit_placement_forced_*
-        alone calls _unit_completions_by_level for every unit up to 3 times
-        per level (once per cond), and separate rules (rule_tile_*, the
-        region/line quota-fill family) each ask the same underlying
-        question again. Only one rule can succeed -- and mutate the grid --
-        per round (see ScorerCore.solve), so a cache hit is always safe to
-        reuse for as long as `key` stays keyed on a full grid snapshot
-        rather than tracked mutation call sites.
+        Single-slot memoization helper: keeps only the latest grid snapshot so
+        historical solve states don't accumulate in RAM on large boards.
         """
-        cache = getattr(p, cache_attr, None)
-        if cache is None:
-            cache = {}
-            setattr(p, cache_attr, cache)
         key = tuple(p.grid)
-        if key not in cache:
-            cache[key] = compute_fn()
-        return cache[key]
+        cached = getattr(p, cache_attr, None)
+        if cached is not None and cached[0] == key:
+            return cached[1]
+        val = compute_fn()
+        setattr(p, cache_attr, (key, val))
+        return val
 
     def _unit_completions_by_level(self, p, unit, level, quota=None):
         """
@@ -524,7 +522,7 @@ class ScorerCore:
         _cached_on_grid, used elsewhere): _enumerate_unit_completions only
         ever looks at `unit`'s own cells, plus -- in strong/intermediate
         mode -- the star COUNT (not full state) of every OTHER unit
-        sharing a cell with `unit` (see _combo_respects_capacity). A cell
+        sharing a cell with `unit` (see _enumerate_unit_completions). A cell
         changing three regions away doesn't affect this unit's answer at
         all, but a whole-grid key would invalidate it anyway. On a large,
         many-round solve (a stuck/Hard/UNSOLVED puzzle can run hundreds of
@@ -538,25 +536,34 @@ class ScorerCore:
         (which units share a cell), not solve-state, so it never needs
         recomputing mid-solve.
         """
-        deps = self._unit_deps(p, unit)
         own_state = tuple(p.grid[i] for i in unit["indices"])
-        dep_state = tuple(sorted(
-            (label, sum(1 for i in ou["indices"] if p.grid[i] == "x"))
-            for label, ou in deps.items()
-        ))
+        if level == "weak":
+            dep_state = ()
+        else:
+            deps = self._unit_deps(p, unit)
+            dep_state = tuple(sorted(
+                (label, sum(1 for i in ou["indices"] if p.grid[i] == "x"))
+                for label, ou in deps.items()
+            ))
         cache = getattr(p, "_unit_completions_cache", None)
         if cache is None:
             cache = {}
             p._unit_completions_cache = cache
-        cache_key = (unit["label"], level, quota, own_state, dep_state)
-        if cache_key not in cache:
-            cache[cache_key] = self._unit_completions_by_level_impl(p, unit, level, quota)
-        return cache[cache_key]
+        slot = (unit["label"], level, quota)
+        state_key = (own_state, dep_state)
+        cached = cache.get(slot)
+        if cached is not None and cached[0] == state_key:
+            return cached[1]
+        # Drop stale entry before enumerating its replacement so both are never held at once.
+        cache.pop(slot, None)
+        val = self._unit_completions_by_level_impl(p, unit, level, quota)
+        cache[slot] = (state_key, val)
+        return val
 
     def _unit_deps(self, p, unit):
         """
         Every OTHER unit sharing at least one cell with `unit` -- the
-        complete set _combo_respects_capacity could ever consult for this
+        complete set _enumerate_unit_completions could ever consult for this
         unit's strong/intermediate-mode capacity check. Purely structural
         (depends only on the board's fixed unit/cell layout, never on
         solve state), so this is computed once per unit per puzzle and

@@ -20,23 +20,31 @@ from .puzzle import StarBattlePuzzle
 from .composite_scorer import CompositeScorer
 
 
+_WORKER_SCORER = None
+
+
 def _build_scorer(exclude_rule_names, verbose):
     scorer = CompositeScorer(verbose=verbose)
     if exclude_rule_names:
         exclude = set(exclude_rule_names)
-        for attr in ("rules_1star", "rules_2_star", "rules_multi_capped"):
-            setattr(scorer, attr, [
-                r for r in getattr(scorer, attr) if r[0].__name__ not in exclude
-            ])
+        for attr in ("rules", "rules_1star", "rules_2_star", "rules_multi_capped"):
+            if hasattr(scorer, attr):
+                setattr(scorer, attr, [
+                    r for r in getattr(scorer, attr) if r[0].__name__ not in exclude
+                ])
     return scorer
 
 
+def _init_worker(exclude_rule_names, verbose):
+    global _WORKER_SCORER
+    _WORKER_SCORER = _build_scorer(exclude_rule_names, verbose)
+
+
 def _score_one(task):
-    name, n, boards, solution, stars_per_unit, exclude_rule_names, verbose = task
+    name, n, boards, solution, stars_per_unit = task
     puzzle = StarBattlePuzzle(n, boards, solution, name, stars_per_unit=stars_per_unit)
-    scorer = _build_scorer(exclude_rule_names, verbose)
     try:
-        solved, score, tier = scorer.solve(puzzle)
+        solved, score, tier = _WORKER_SCORER.solve(puzzle, raise_on_error=True)
         return name, solved, score, tier, None
     except Exception as e:  # noqa: BLE001
         return name, False, -999, "UNSOLVED", str(e)
@@ -63,14 +71,19 @@ def score_puzzles_parallel(puzzle_specs, exclude_rule_names=None, max_workers=No
     value that didn't match the canonical solution), else None.
     """
     tasks = [
-        (name, n, boards, solution, stars_per_unit, exclude_rule_names, verbose)
+        (name, n, boards, solution, stars_per_unit)
         for name, n, boards, solution, stars_per_unit in puzzle_specs
     ]
     if not tasks:
         return {}
 
+    frozen_excludes = frozenset(exclude_rule_names) if exclude_rule_names else None
     results = {}
-    with ProcessPoolExecutor(max_workers=max_workers or os.cpu_count()) as pool:
-        for name, solved, score, tier, error in pool.map(_score_one, tasks, chunksize=8):
+    with ProcessPoolExecutor(
+        max_workers=max_workers or os.cpu_count(),
+        initializer=_init_worker,
+        initargs=(frozen_excludes, verbose),
+    ) as pool:
+        for name, solved, score, tier, error in pool.map(_score_one, tasks, chunksize=1):
             results[name] = (solved, score, tier, error)
     return results

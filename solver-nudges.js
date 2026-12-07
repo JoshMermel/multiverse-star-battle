@@ -33,7 +33,7 @@ export const NUDGE_EXEMPT = new Set(['checkForErrors', 'alreadySolved', 'fromSol
 
 export const NUDGE_TEXT = [
   [/^singleCellRegion$/, 'Look at the outlined region.'],
-  [/^(onlyEmpty|excludeSolvedUnit|unitPlacementForced)/, 'Look at the outlined row, column or region.'],
+  [/^(onlyEmpty|excludeSolvedUnit|unitPlacementForced)/, 'Look at the outlined row, column, or region.'],
   [/^excludeAdjacency$/, 'Look at the blue star.'],
   [/^symmetry/, 'Think about this puzzle\'s symmetry.'],
   [/^lookahead/, 'What happens if you put a star in the outlined cell?'],
@@ -84,6 +84,27 @@ export function applyNudges(PuzzleSolver) {
     return unit ? this._outlineEntriesFor(unit, NUDGE_OUTLINE_COLOR) : null;
   };
 
+  // Identifies whether a single-unit nudge outline is a row, column, or region.
+  p._nudgeUnitKind = function (hint, regionOutlines) {
+    if (!regionOutlines.length) return null;
+    const cells = regionOutlines[0].indices;
+    if (!cells?.length) return null;
+    const isBroadcast = this.boardIndices.length > 1
+      && regionOutlines.length === this.boardIndices.length
+      && new Set(regionOutlines.map(o => o.boardIdx)).size === this.boardIndices.length;
+    if (!isBroadcast && hint.boardIdx !== undefined) {
+      const reg = this.units.find(u =>
+        this._unitKind(u) === 'region' && u.boardIdx === hint.boardIdx && u.indices.length === cells.length
+        && u.indices.every((v, k) => v === cells[k]));
+      if (reg) return 'region';
+    }
+    if (cells.length === this.n) {
+      if (cells.every(i => Math.floor(i / this.n) === Math.floor(cells[0] / this.n))) return 'row';
+      if (cells.every(i => i % this.n === cells[0] % this.n)) return 'column';
+    }
+    return 'region';
+  };
+
   // Builds the nudge for a full hint (tagged with .ruleKey by getHint), or
   // returns null when the rule is exempt (or untagged) and the full hint
   // should show straight away.
@@ -94,13 +115,19 @@ export function applyNudges(PuzzleSolver) {
     const isTarget = c => c === HINT_COLOR.TARGET || c === HINT_COLOR.TARGET_STAR;
     const sources = (hint.highlights || []).filter(h => !isTarget(h.color));
 
-    let regionOutlines = (hint.regionOutlines || []).map(o => ({ ...o, color: NUDGE_OUTLINE_COLOR }));
-    let tileOutlines = hint.tileOutlines || [];
+    // Lookahead nudges ask "What happens if you put a star in the outlined
+    // cell?", so always point at the test cell (in `marks`) rather than the
+    // broken unit that lookaheadHalf/lookaheadDots put in `regionOutlines`.
+    let regionOutlines = /^lookahead/.test(key)
+      ? []
+      : (hint.regionOutlines || []).map(o => ({ ...o, color: NUDGE_OUTLINE_COLOR }));
+    let tileOutlines = /^lookahead/.test(key) ? [] : (hint.tileOutlines || []);
     if (tileOutlines.length > 0) {
       if (regionOutlines.length > 0) tileOutlines = [];          // the unit is enough
       else {
         const band = this._tileBandOutlines(tileOutlines);
         if (band) { regionOutlines = band; tileOutlines = []; }
+        else tileOutlines = tileOutlines.map(t => ({ ...t, color: NUDGE_OUTLINE_COLOR }));
       }
     }
 
@@ -108,8 +135,11 @@ export function applyNudges(PuzzleSolver) {
     let highlights = (regionOutlines.length > 0 || tileOutlines.length > 0) ? [] : sources;
 
     // Nothing but the answer: outline its region (singleCellRegion) or the
-    // cell itself, rather than filling it.
+    // cell itself, rather than filling it. Symmetry deductions with no source
+    // cells have nothing non-answer to outline, so skip the nudge rather than
+    // leaking every target cell.
     if (highlights.length === 0 && regionOutlines.length === 0 && tileOutlines.length === 0) {
+      if (/^symmetry/.test(key)) return null;
       const targets = [...(hint.highlights || []), ...(hint.marks || [])].filter(m => isTarget(m.color));
       if (key === 'singleCellRegion' && targets.length > 0 && hint.boardIdx !== undefined) {
         regionOutlines = this._regionOutlineAround(targets[0].idx, hint.boardIdx) ?? [];
@@ -121,17 +151,47 @@ export function applyNudges(PuzzleSolver) {
       }
     }
 
-    // Cross-board rules: also say which boards the deduction spans.
-    let text = nudgeTextFor(key);
-    if (/^crossBoard/.test(key) && hint.boardIdx === undefined) {
-      const boards = new Set();
-      for (const o of [...regionOutlines, ...tileOutlines]) {
-        if (o.boardIdx !== undefined) boards.add(o.boardIdx);
-        (o.boards || []).forEach(b => boards.add(b));
-      }
-      for (const m of highlights) (m.boards || []).forEach(b => boards.add(b));
-      if (boards.size > 1) text += ` It involves ${this._describeBoardNumbers([...boards])}.`;
+    const boards = new Set();
+    for (const o of [...regionOutlines, ...tileOutlines]) {
+      if (o.boardIdx !== undefined) boards.add(o.boardIdx);
+      (o.boards || []).forEach(b => boards.add(b));
     }
+    for (const m of highlights) (m.boards || []).forEach(b => boards.add(b));
+
+    // Name the exact unit kind for single-unit nudges when available, and
+    // state which boards are involved whenever a nudge spans multiple boards
+    // with distinct per-board visuals (not a board-agnostic broadcast).
+    let text = nudgeTextFor(key);
+    if (/^(onlyEmpty|excludeSolvedUnit|unitPlacementForced)/.test(key)) {
+      const kind = this._nudgeUnitKind(hint, regionOutlines);
+      if (kind) text = `Look at the outlined ${kind}.`;
+    }
+    if (hint.boardIdx === undefined && boards.size > 1) {
+      const perBoard = new Map([...boards].map(b => [b, []]));
+      for (const o of regionOutlines) {
+        const bs = o.boardIdx !== undefined ? [o.boardIdx] : (o.boards ?? this.boardIndices);
+        const sig = `r:${o.indices.join(',')}`;
+        for (const b of bs) if (perBoard.has(b)) perBoard.get(b).push(sig);
+      }
+      for (const t of tileOutlines) {
+        const bs = t.boardIdx !== undefined ? [t.boardIdx] : (t.boards ?? this.boardIndices);
+        const sig = `t:${t.cells ? t.cells.join(',') : t.topLeftIdx}`;
+        for (const b of bs) if (perBoard.has(b)) perBoard.get(b).push(sig);
+      }
+      for (const m of highlights) {
+        const bs = m.boards ?? this.boardIndices;
+        const sig = `h:${m.idx}`;
+        for (const b of bs) if (perBoard.has(b)) perBoard.get(b).push(sig);
+      }
+      const distinctViews = new Set([...perBoard.values()].map(v => v.sort().join('|')));
+      if (distinctViews.size > 1) {
+        text += ` It involves ${this._describeBoardNumbers([...boards])}.`;
+      }
+    }
+
+    const nudgeBoardIdx = hint.boardIdx !== undefined
+      ? hint.boardIdx
+      : (boards.size === 1 ? [...boards][0] : undefined);
 
     return {
       description: text + SUFFIX,
@@ -139,7 +199,7 @@ export function applyNudges(PuzzleSolver) {
       marks: [],
       regionOutlines,
       tileOutlines,
-      boardIdx: hint.boardIdx,
+      boardIdx: nudgeBoardIdx,
       isNudge: true,
     };
   };

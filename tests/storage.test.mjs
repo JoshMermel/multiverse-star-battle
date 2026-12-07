@@ -359,3 +359,58 @@ test('only the last few puzzles keep their history', () => {
   assert.equal(game._histories.size, 10);
   assert.deepEqual([game._histories.has('p14'), game._histories.has('p15'), game._histories.has('p24')], [false, true, true]);
 });
+
+test('Clear saves while offline clears the cloud on next sync instead of resurrecting solves', async () => {
+  const m = await freshManager({ stored: progressOfA, doc: { solved: ['a1', 'a2'] }, user: A });
+  const origSet = db.collection().doc().set;
+  // Simulate offline failure during _clearCloud.
+  const origClear = m._clearCloud.bind(m);
+  m._clearCloud = async () => false;
+  const res = await m.clearAllPuzzleData();
+  assert.equal(res.cloudCleared, false);
+  assert.ok(disk.get('sb_pending_clear'));
+  assert.deepEqual(cloud.doc.solved, ['a1', 'a2']);
+
+  // Reconnect: next sync pushes the pending clear rather than pulling old cloud solves back.
+  m._clearCloud = origClear;
+  await m._syncFromCloud();
+  assert.equal(disk.get('sb_pending_clear'), undefined);
+  assert.deepEqual(cloud.doc.solved, []);
+  assert.deepEqual(m.getSolvedList(), []);
+  assert.ok(origSet);
+});
+
+test('account restore keeps the faster positive solve time', async () => {
+  const m = await freshManager({
+    stored: {
+      sb_owner: 'a',
+      sb_solved: '["a1"]',
+      sb_solve_times: '{"a1":45}',
+      'sb_aside:b:sb_solved': '["a1"]',
+      'sb_aside:b:sb_solve_times': '{"a1":12}',
+    },
+    doc: { solved: ['a1'] },
+    user: B,
+  });
+  m.setCallbacks({ onAccountMismatch: async () => 'merge' });
+  await m._connectAccount();
+  assert.equal(m.getSolveTime('a1'), 12);
+});
+
+
+test('Account A offline pending clear does not wipe Account B when Account B merges', async () => {
+  const m = await freshManager({
+    stored: {
+      sb_owner: 'a',
+      sb_solved: '["a1"]',
+      sb_pending_clear: String(Date.now()),
+    },
+    doc: { solved: ['b1', 'b2'] },
+    user: B,
+  });
+  m.setCallbacks({ onAccountMismatch: async () => 'merge' });
+  await m._connectAccount();
+  assert.equal(disk.get('sb_pending_clear'), undefined);
+  assert.deepEqual(cloud.doc.solved.slice().sort(), ['a1', 'b1', 'b2']);
+  assert.deepEqual(m.getSolvedList().slice().sort(), ['a1', 'b1', 'b2']);
+});

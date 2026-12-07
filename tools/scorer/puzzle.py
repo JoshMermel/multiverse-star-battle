@@ -233,20 +233,17 @@ class StarBattlePuzzle:
         Implemented as a single O(n^2) pass building a src-label -> dst-label
         map, rather than an O(n^4) scan over every cell PAIR: each cell i
         contributes one mapping, src[i] -> dst[mirror(i)], and a conflict
-        (the same src label already mapped to a different dst label) is
-        exactly the "same_region(src) != same_region(dst)" failure above,
-        for the pair (i, that earlier cell). The reverse failure mode --
-        two different src labels both mapping to the same dst label -- can't
-        happen without also tripping a conflict: mirror_fn is a bijection on
-        the full n*n grid (an involution here), so a well-defined
-        (conflict-free) function built this way is automatically onto every
-        dst label that appears -- and a function between finite sets of
-        equal size is injective iff it's onto (pigeonhole; both boards
-        always partition the same n*n grid into the same number of labels).
+        (the same src label already mapped to a different dst label) or a
+        reverse collision (two different src labels mapping to the same dst
+        label, caught via `used_dst` so boards with different distinct-label
+        counts — e.g. a regionless board paired against a normal board — are
+        also rejected) is exactly the "same_region(src) != same_region(dst)"
+        failure above.
         """
         src = self.cell_to_region[src_board]
         dst = self.cell_to_region[dst_board]
         label_map = {}
+        used_dst = set()
         for i in range(self.n * self.n):
             src_label = src[i]
             dst_label = dst[mirror_fn(i)]
@@ -254,7 +251,10 @@ class StarBattlePuzzle:
                 return False
             existing = label_map.get(src_label)
             if existing is None:
+                if dst_label in used_dst:
+                    return False
                 label_map[src_label] = dst_label
+                used_dst.add(dst_label)
             elif existing != dst_label:
                 return False
         return True
@@ -355,16 +355,14 @@ class StarBattlePuzzle:
         itself, if it has that diagonal symmetry internally -- see
         _crossboard_symmetry, which covers both (and any mix) in one
         check. Either way, uniqueness forces the solution to respect the
-        symmetry. _internal_symmetry is also OR'd in below for its own
-        sake, though it's now a strict subset of _crossboard_symmetry's
-        result -- harmless, but kept for clarity/documentation of intent.
+        symmetry.
         """
         n = self.n
         candidates = [
             lambda i, n=n: (i % n) * n + (i // n),              # main diagonal
             lambda i, n=n: (n-1 - i % n) * n + (n-1 - i // n),  # anti-diagonal
         ]
-        flags = [self._crossboard_symmetry(fn) or self._internal_symmetry(fn) for fn in candidates]
+        flags = [self._crossboard_symmetry(fn) for fn in candidates]
         symmetric_fns = [fn for fn, ok in zip(candidates, flags) if ok]
         return symmetric_fns, flags[0], flags[1]
 

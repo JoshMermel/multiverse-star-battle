@@ -156,10 +156,11 @@ class MultiStarRules:
         cache = getattr(p, '_placement_forced_cache', None)
         if cache is None:
             cache = p._placement_forced_cache = {}
-        key = (level, tuple(p.grid))
-        cached = cache.get(key)
-        if cached is not None:
-            return cached
+        grid_key = tuple(p.grid)
+        cached = cache.get(level)
+        if cached is not None and cached[0] == grid_key:
+            return cached[1]
+        cache.pop(level, None)
         result = {}
         for unit in p.units:
             completion_sets = [
@@ -167,7 +168,7 @@ class MultiStarRules:
             ]
             if completion_sets:
                 result[id(unit)] = completion_sets
-        cache[key] = result
+        cache[level] = (grid_key, result)
         return result
 
     def rule_unit_placement_forced_cond(self, p, level, cond):
@@ -516,12 +517,14 @@ class MultiStarRules:
     def _region_line_partition_trapped(self, p, level):
         for entry in self._region_line_partition_guarantees(p, level):
             group_cells = entry["group_cells"]
+            if not group_cells:
+                continue
             group_set = set(group_cells)
-            targets = [
-                i for i in range(p.n * p.n)
+            targets = sorted(
+                i for i in p._neighbor_map[group_cells[0]]
                 if p.grid[i] is None and i not in group_set
-                and all(self._cells_adjacent(p, i, cell) for cell in group_cells)
-            ]
+                and all(self._cells_adjacent(p, i, cell) for cell in group_cells[1:])
+            )
             if not targets:
                 continue
             label = (f"RegionLinePartitionTrapped({entry['side']} of "
@@ -1092,17 +1095,17 @@ class MultiStarRules:
         seen_pairs = set()  # (unit label, other label), deduped across scopes
 
         for unit in p.units:
-            completion_sets = [
-                combos for combos in self._unit_completions_by_level(p, unit, level) if combos
-            ]
-            if not completion_sets:
+            raw_completion_sets = self._unit_completions_by_level(p, unit, level)
+            if not any(raw_completion_sets):
                 continue
 
             source_kind = self._unit_kind(unit)
             avail = [i for i in unit["indices"] if p.grid[i] is None]
             scopes = [unit["board_idx"]] if unit["board_idx"] is not None else list(range(p.n_boards))
 
-            for scope_i, combos in enumerate(completion_sets):
+            for scope_i, combos in enumerate(raw_completion_sets):
+                if not combos:
+                    continue
                 # For 'intermediate', an "other" unit is only a fair
                 # candidate if it's visible from THIS SAME scope's
                 # single-board viewpoint -- a region on a different board
@@ -1385,23 +1388,24 @@ class MultiStarRules:
         Whether cells a and b can never both be stars simultaneously:
         either they're adjacent (always illegal, independent of quota), or
         they share a row/column/region (any board) whose remaining need is
-        <= 1 (that unit has room for at most 1 more star, so it can't
-        absorb both). A pairwise check -- doesn't account for what OTHER
-        cells might also want to be stars -- used to test whether a small
-        cell set's "at most 1 of these can be a star" claim still holds
-        once stars_per_unit > 1.
+        smaller than the number of NEW stars putting stars at both a and b
+        would add (2 when both are empty, 1 if one already holds a star).
+        A pairwise check -- doesn't account for what OTHER cells might also
+        want to be stars -- used to test whether a small cell set's "at most
+        1 of these can be a star" claim still holds once stars_per_unit > 1.
         """
         if b in p._neighbor_map[a]:
             return True
+        needed = int(p.grid[a] != "x") + int(p.grid[b] != "x")
         ra, ca = p.get_rc(a)
         rb, cb = p.get_rc(b)
         if ra == rb:
             remaining = p.stars_per_unit - sum(1 for idx in p.row_indices[ra] if p.grid[idx] == "x")
-            if remaining <= 1:
+            if remaining < needed:
                 return True
         if ca == cb:
             remaining = p.stars_per_unit - sum(1 for idx in p.col_indices[ca] if p.grid[idx] == "x")
-            if remaining <= 1:
+            if remaining < needed:
                 return True
         for b_idx in range(p.n_boards):
             # A regionless board (see is_regionless_board) contributes no
@@ -1414,7 +1418,7 @@ class MultiStarRules:
             if reg_char != VOID_CHAR and p.cell_to_region[b_idx][b] == reg_char:
                 reg_indices = p.regions[b_idx][reg_char]
                 remaining = p.stars_per_unit - sum(1 for idx in reg_indices if p.grid[idx] == "x")
-                if remaining <= 1:
+                if remaining < needed:
                     return True
         return False
 
@@ -1615,11 +1619,13 @@ class MultiStarRules:
         for axis in ("row", "col"):
             for u in range(n - 1):
                 line_a, line_b, band_indices = self._tile_band_lines(p, axis, u)
+                slot = (axis, u)
                 state_key = tuple(p.grid[i] for i in band_indices)
-                cache_key = (axis, u, state_key)
-                if cache_key not in cache:
-                    cache[cache_key] = self._confirmed_tiles_band(p, quota, line_a, line_b)
-                for cells in cache[cache_key]:
+                entry = cache.get(slot)
+                if entry is None or entry[0] != state_key:
+                    entry = (state_key, self._confirmed_tiles_band(p, quota, line_a, line_b))
+                    cache[slot] = entry
+                for cells in entry[1]:
                     tiles.add(cells)
         return tiles
 
@@ -1821,10 +1827,13 @@ class MultiStarRules:
         unit's tiles depend only on its own empties, so a one-cell change
         only recomputes the (at most a few) regions that cell belongs to.
         """
-        key = (tuple(p.grid), lines)
+        grid_key = tuple(p.grid)
         cache = getattr(p, "_region_tiles_cache", None)
-        if cache is not None and cache[0] == key:
-            return cache[1]
+        if cache is None or cache[0] != grid_key:
+            cache = (grid_key, {})
+            p._region_tiles_cache = cache
+        if lines in cache[1]:
+            return cache[1][lines]
         unit_cache = getattr(p, "_region_tiles_unit_cache", None)
         if unit_cache is None:
             unit_cache = p._region_tiles_unit_cache = {}
@@ -1838,13 +1847,16 @@ class MultiStarRules:
             empties = tuple(i for i in unit["indices"] if p.grid[i] is None)
             if len(empties) < k or len(empties) > 4 * k:
                 continue
-            ukey = (unit["label"], k, empties)
-            tiles = unit_cache.get(ukey)
-            if tiles is None:
-                tiles = unit_cache[ukey] = self._clique_partition_tiles(p, empties, k)
+            slot = (unit["label"], k)
+            entry = unit_cache.get(slot)
+            if entry is None or entry[0] != empties:
+                tiles = self._clique_partition_tiles(p, empties, k)
+                unit_cache[slot] = (empties, tiles)
+            else:
+                tiles = entry[1]
             if tiles:
                 out.append((unit, tiles))
-        p._region_tiles_cache = (key, out)
+        cache[1][lines] = out
         return out
 
     def _tile_star(self, p, lines, label):
@@ -2251,61 +2263,38 @@ class MultiStarRules:
     # deductions (cross-checked against each puzzle's actual solution).
     # JS port: solver-rules-multi.js's matching section (hintTileBarTrapped).
 
-    def _prefix_tiling_dp(self, has_empty):
+    def _prefix_min_boxes(self, has_empty):
         """
-        Every (offset, tile_count) reachable by cleanly tiling
-        [0, offset) of `has_empty` with the same singleton (only where
-        NOT has_empty) / box (2 adjacent positions, at least one
-        has_empty) rule _find_tilings uses, together with a breadcrumb to
-        reconstruct one concrete tiling for any specific reachable
-        (offset, tile_count) pair (see _reconstruct_prefix_boxes). Needed
-        because a FIXED has_empty pattern doesn't tile with a unique box
-        count the way a plain domino-counting approach would assume --
-        e.g. has_empty [False,True,True,False] tiles as either
-        singleton+box+singleton (1 box) or box+box (2 boxes), both ending
-        at offset 4 -- so "can [0, offset) tile with exactly k boxes"
-        needs its own reachability search per count, not just "can it
-        tile at all". Returns a list (one dict per offset 0..n) mapping
-        count -> (via, prev_offset, prev_count).
+        For each offset 0..n, the minimum number of 2-column boxes needed to
+        cleanly tile [0, offset) of `has_empty` (or None if unreachable), using
+        the same singleton (only where NOT has_empty) / box (2 adjacent
+        positions, at least one has_empty) rule _find_tilings uses.
         """
         n = len(has_empty)
-        reachable = [dict() for _ in range(n + 1)]
-        reachable[0][0] = None
+        min_boxes = [None] * (n + 1)
+        min_boxes[0] = 0
         for offset in range(n):
-            for count in list(reachable[offset].keys()):
-                if not has_empty[offset] and count not in reachable[offset + 1]:
-                    reachable[offset + 1][count] = ("singleton", offset, count)
-                if (offset + 1 < n and (has_empty[offset] or has_empty[offset + 1])
-                        and (count + 1) not in reachable[offset + 2]):
-                    reachable[offset + 2][count + 1] = ("box", offset, count)
-        return reachable
-
-    def _reconstruct_prefix_boxes(self, reachable, end_offset, count):
-        """
-        Walks a _prefix_tiling_dp's breadcrumbs back from (end_offset,
-        count) to (0, 0), collecting the box-start offsets used (same
-        shape _find_tilings returns). Caller must already know
-        (end_offset, count) is reachable.
-        """
-        boxes = []
-        offset, c = end_offset, count
-        while offset > 0:
-            via, prev_offset, prev_count = reachable[offset][c]
-            if via == "box":
-                boxes.insert(0, prev_offset)
-            offset, c = prev_offset, prev_count
-        return boxes
+            cur = min_boxes[offset]
+            if cur is None:
+                continue
+            if not has_empty[offset]:
+                if min_boxes[offset + 1] is None or cur < min_boxes[offset + 1]:
+                    min_boxes[offset + 1] = cur
+            if offset + 1 < n and (has_empty[offset] or has_empty[offset + 1]):
+                nxt = cur + 1
+                if min_boxes[offset + 2] is None or nxt < min_boxes[offset + 2]:
+                    min_boxes[offset + 2] = nxt
+        return min_boxes
 
     def _tile_bar_facts(self, p):
         return self._cached_on_grid(p, '_tile_bar_facts_cache', lambda: self._tile_bar_facts_impl(p))
 
     def _tile_bar_facts_impl(self, p):
         """
-        Every (axis, line_idx, tiles, bar_cells, need) fact across every
+        Every (axis, line_idx, bar_cells, need) fact across every
         row-pair/column-pair band -- see the section comment above for
-        the reasoning. tiles is one concrete witness tiling (cell sets)
-        for the SMALLEST tile count achieving that bar, since a smaller
-        count means a bigger (tighter) `need`.
+        the reasoning. Uses the SMALLEST prefix + suffix box count achieving
+        each bar, since a smaller box count means a bigger (tighter) `need`.
         """
         n = p.n
         quota = p.stars_per_unit
@@ -2334,57 +2323,42 @@ class MultiStarRules:
                 has_empty = [is_empty_a[c] or is_empty_b[c] for c in range(n)]
                 width = [int(is_empty_a[c]) + int(is_empty_b[c]) for c in range(n)]
 
-                prefix_dp = self._prefix_tiling_dp(has_empty)
-                suffix_dp = self._prefix_tiling_dp(list(reversed(has_empty)))
+                prefix_min = self._prefix_min_boxes(has_empty)
+                suffix_min = self._prefix_min_boxes(list(reversed(has_empty)))
 
                 for bar_start in range(n):
-                    if not prefix_dp[bar_start]:
+                    min_prefix_count = prefix_min[bar_start]
+                    if min_prefix_count is None:
                         continue
+                    if not (has_empty[bar_start] and width[bar_start] == 1):
+                        continue
+                    # Also require the whole bar to stay on a single one
+                    # of the pair's two lines -- see the JS port
+                    # (solver-rules-multi.js, same spot) for why a
+                    # same-line bar is preferred even though an
+                    # alternating one is equally sound.
+                    bar_on_a = is_empty_a[bar_start]
                     for bar_end in range(bar_start + 1, n + 1):
-                        if not all(has_empty[c] and width[c] == 1 for c in range(bar_start, bar_end)):
-                            continue
-                        # Also require the whole bar to stay on a single one
-                        # of the pair's two lines -- see the JS port
-                        # (solver-rules-multi.js, same spot) for why a
-                        # same-line bar is preferred even though an
-                        # alternating one is equally sound.
-                        if len({is_empty_a[c] for c in range(bar_start, bar_end)}) > 1:
+                        c_last = bar_end - 1
+                        if not (has_empty[c_last] and width[c_last] == 1 and is_empty_a[c_last] == bar_on_a):
+                            break
+
+                        min_suffix_count = suffix_min[n - bar_end]
+                        if min_suffix_count is None:
                             continue
 
-                        rev_bar_start = n - bar_end
-                        suffix_counts = suffix_dp[rev_bar_start]
-                        if not suffix_counts:
-                            continue
-
-                        min_prefix_count = min(prefix_dp[bar_start].keys())
-                        min_suffix_count = min(suffix_counts.keys())
                         j = min_prefix_count + min_suffix_count
                         need = k - j
                         if need < 1:
                             continue
 
                         bar_cells = [
-                            line_a[c] if is_empty_a[c] else line_b[c]
+                            line_a[c] if bar_on_a else line_b[c]
                             for c in range(bar_start, bar_end)
                         ]
 
-                        prefix_boxes = self._reconstruct_prefix_boxes(prefix_dp, bar_start, min_prefix_count)
-                        rev_suffix_boxes = self._reconstruct_prefix_boxes(suffix_dp, rev_bar_start, min_suffix_count)
-                        # A box at reversed offset r covers reversed
-                        # positions r, r+1 -- i.e. original positions
-                        # n-1-r and n-2-r -- so its original
-                        # (smaller-index) box-start is n-2-r.
-                        suffix_boxes = [n - 2 - r for r in rev_suffix_boxes]
-
-                        tiles = []
-                        for box_start in prefix_boxes + suffix_boxes:
-                            a1, b1 = line_a[box_start], line_b[box_start]
-                            a2, b2 = line_a[box_start + 1], line_b[box_start + 1]
-                            cells = frozenset(i for i in (a1, b1, a2, b2) if is_empty(i))
-                            tiles.append(cells)
-
                         facts.append({
-                            "axis": axis, "line_idx": u, "tiles": tiles,
+                            "axis": axis, "line_idx": u,
                             "bar_cells": bar_cells, "need": need,
                         })
         return facts

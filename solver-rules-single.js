@@ -24,7 +24,7 @@ export function applySingleStarRules(PuzzleSolver) {
     if (candidates.length === 0) return null;
     candidates.sort((a, b) => a.indices[0] - b.indices[0]);
     return candidates.map(region => ({
-      description: `This region has one empty cell, so it must contain the star.`,
+      description: `This 1-cell region must hold a star.`,
       highlights: [{ idx: region.indices[0], color: HINT_COLOR.TARGET_STAR }],
       marks: [],
       boardIdx: region.boardIdx
@@ -130,10 +130,9 @@ export function applySingleStarRules(PuzzleSolver) {
 
     if (targets.length === 0) return null;
 
-    const N = unitCombo.length;
     const regWord = coveringUnsolved.length === 1 ? 'region' : 'regions';
     const lines = this._describeLines(axis, unitCombo.map(u => axis === "Row" ? Math.floor(u[0] / this.n) : u[0] % this.n));
-    const description = N === 1
+    const description = requiredCount === 1
       ? `The star for the outlined ${regWord} must be in ${lines}.`
       : `All stars for the outlined ${regWord} must be in ${lines}.`;
 
@@ -179,12 +178,12 @@ export function applySingleStarRules(PuzzleSolver) {
 
     if (targets.length === 0) return null;
 
-    const N = windowIndices.length;
     const regWord = pinnedRegs.length === 1 ? 'region' : 'regions';
     const lines = this._describeLines(axis, windowIndices.map(u => axis === "Row" ? Math.floor(u[0] / this.n) : u[0] % this.n));
-    const description = N === 1
-      ? `The star for ${lines} must be in the outlined ${regWord}.`
-      : `All stars for ${lines} must be in the outlined ${regWord}.`;
+    const subject = starsInWindow > 0
+      ? `The remaining ${requiredCount === 1 ? 'star' : 'stars'}`
+      : (requiredCount === 1 ? 'The star' : 'All stars');
+    const description = `${subject} for ${lines} must be in the outlined ${regWord}.`;
 
     return {
       boardIdx: bIdx,
@@ -433,9 +432,8 @@ export function applySingleStarRules(PuzzleSolver) {
             const shared  = [...setA].filter(i => setB.has(i));
             const onlyA   = [...setA].filter(i => !setB.has(i));
             const onlyB   = [...setB].filter(i => !setA.has(i));
-            const disjoint = [...onlyA, ...onlyB];
 
-            if (shared.length < 2 || disjoint.length === 0) continue;
+            if (shared.length < 2 || onlyA.length === 0 || onlyB.length === 0) continue;
 
             const onlyASeesAllOnlyB = onlyA.every(a => onlyB.every(b => cellsSee(a, b, n)));
             if (!onlyASeesAllOnlyB) continue;
@@ -453,7 +451,7 @@ export function applySingleStarRules(PuzzleSolver) {
     candidates.sort((a, b) => (a.shared[0] ?? 0) - (b.shared[0] ?? 0));
     return candidates.map(({ regA, regB, shared, onlyA, onlyB, boardA, boardB }) => ({
       boardIdx: undefined,
-      description: `Partial overlap: The 2 outlined regions mostly overlap, and their non-overlapping cells all see one another.`,
+      description: `Partial overlap: The 2 outlined regions mostly overlap, and their non-overlapping cells all conflict with one another.`,
       // The overlap's non-dot cells, shaded on both boards so the shared
       // area is visible wherever the player looks -- the outlines alone
       // only show it implicitly, as the place the two shapes coincide.
@@ -542,10 +540,17 @@ export function applySingleStarRules(PuzzleSolver) {
     return candidates.map(({ testIdx, broken, boardIdx }) => {
       // The all-boards variant also says which boards' regions the player
       // needs to look at, when it's more than one.
-      const description = `The outlined cells would be left without a star if a star is placed at the marked cell.`
-        + (singleBoard ? '' : this._boardsNeededNote(broken, boards => this._lookaheadHalfSandbox(testIdx, boards)));
+      const needed = singleBoard || broken.type === 'adjacency'
+        ? null
+        : this._boardsNeededForBreak(broken, boards => this._lookaheadHalfSandbox(testIdx, boards));
+      const description = broken.type === 'adjacency'
+        ? `Placing a star at the marked cell would force two stars to touch.`
+        : `The outlined cells would be left without a star if a star is placed at the marked cell.`
+          + (singleBoard ? '' : this._boardsNeededNoteFor(broken, needed));
       return {
-        boardIdx: singleBoard ? boardIdx : (broken.type === 'region' ? broken.boardIdx : undefined),
+        boardIdx: singleBoard
+          ? boardIdx
+          : (needed && needed.length > 1 ? undefined : (broken.type === 'region' ? broken.boardIdx : undefined)),
         description,
         highlights: [],
         marks: [{ idx: testIdx, color: HINT_COLOR.TARGET }],
@@ -640,19 +645,19 @@ export function applySingleStarRules(PuzzleSolver) {
     if (this.internalRotation180 || this.crossboardRotation180) {
       // Just states the solution's symmetry, whether internal or cross-board
       // -- same as hintSymmetryFill.
-      const description = `The solution has 180° rotational symmetry. A cell that "sees" its own rotation cannot hold a star.`;
+      const description = `The solution has 180° rotational symmetry. A cell that touches or shares a row, column, or region with its own rotation cannot hold a star.`;
       const hint = this._hintSymmetry(i => (n * n - 1) - i, description);
       if (hint) results.push(hint);
     }
 
     if (this.isMainDiagonalSymmetric) {
-      const description = `The solution is symmetric across the main diagonal (↘). A cell that "sees" its own reflection cannot hold a star.`;
+      const description = `The solution is symmetric across the main diagonal (↘). A cell that touches or shares a row, column, or region with its own reflection cannot hold a star.`;
       const hint = this._hintSymmetry(i => (i % n) * n + Math.floor(i / n), description);
       if (hint) results.push(hint);
     }
 
     if (this.isAntiDiagonalSymmetric) {
-      const description = `The solution is symmetric across the anti-diagonal (↙). A cell that "sees" its own reflection cannot hold a star.`;
+      const description = `The solution is symmetric across the anti-diagonal (↙). A cell that touches or shares a row, column, or region with its own reflection cannot hold a star.`;
       const hint = this._hintSymmetry(
         i => (n - 1 - i % n) * n + (n - 1 - Math.floor(i / n)),
         description
@@ -661,9 +666,9 @@ export function applySingleStarRules(PuzzleSolver) {
     }
 
 
-    const tryDiagParity = (diagIndices, dirLabel) => {
+    const tryDiagParity = (diagIndices, diagName) => {
       const parity = n % 2 === 0 ? 'even' : 'odd';
-      const reason = `The solution is symmetric across the ${dirLabel} diagonal`;
+      const reason = `The solution is symmetric across the ${diagName}`;
 
       const diagStars  = diagIndices.filter(i => this.vState(i) === CELL.STAR).length;
       const diagEmpties = diagIndices.filter(i => this.vState(i) === CELL.NONE);
@@ -673,7 +678,7 @@ export function applySingleStarRules(PuzzleSolver) {
         const idx   = diagEmpties[0];
         const color = needStar ? HINT_COLOR.TARGET_STAR : HINT_COLOR.TARGET;
         results.push({
-          description: `${reason}, so by parity the diagonal needs an ${parity} number of stars — this cell ${needStar ? 'is a star' : 'cannot hold a star'}.`,
+          description: `${reason}, so it needs an ${parity} number of stars — this cell ${needStar ? 'is a star' : 'cannot hold a star'}.`,
           highlights: diagIndices.filter(i => this.vState(i) === CELL.STAR)
             .map(i => ({ idx: i, color: HINT_COLOR.SOURCE })),
           marks: [{ idx, color }],
@@ -703,7 +708,7 @@ export function applySingleStarRules(PuzzleSolver) {
         }));
         if (!allSeeEachOther) return;
         results.push({
-          description: `${reason}, so by parity the diagonal needs an ${parity} number of stars — no other cell on the diagonal can hold a star.`,
+          description: `${reason}, so it needs an ${parity} number of stars — no other cell on it can hold a star.`,
           highlights: diagIndices.filter(i => this.vState(i) === CELL.STAR)
             .map(i => ({ idx: i, color: HINT_COLOR.SOURCE })),
           marks: diagEmpties.map(i => ({ idx: i, color: HINT_COLOR.TARGET })),
@@ -713,10 +718,10 @@ export function applySingleStarRules(PuzzleSolver) {
     };
 
     if (this.isMainDiagonalSymmetric) {
-      tryDiagParity(Array.from({ length: n }, (_, k) => k * n + k), '↘');
+      tryDiagParity(Array.from({ length: n }, (_, k) => k * n + k), 'main diagonal (↘)');
     }
     if (this.isAntiDiagonalSymmetric) {
-      tryDiagParity(Array.from({ length: n }, (_, k) => k * n + (n - 1 - k)), '↙');
+      tryDiagParity(Array.from({ length: n }, (_, k) => k * n + (n - 1 - k)), 'anti-diagonal (↙)');
     }
 
     return results.length > 0 ? results : null;
@@ -742,9 +747,11 @@ export function applySingleStarRules(PuzzleSolver) {
     const marks = starMarks.length > 0 ? starMarks : dotMarks;
     if (marks.length === 0) return null;
 
-    const filling = starMarks.length > 0 ? 'stars' : 'dots';
+    const filling = starMarks.length > 0
+      ? (marks.length === 1 ? 'this star' : 'these stars')
+      : (marks.length === 1 ? 'this dot' : 'these dots');
     return {
-      description: `${description} You can copy ${filling} across by symmetry.`,
+      description: `${description} You can copy ${filling} across.`,
       highlights: marks.map(({ idx }) => ({
         idx: mirrorFn(idx), color: HINT_COLOR.SOURCE
       })),
@@ -817,9 +824,7 @@ export function applySingleStarRules(PuzzleSolver) {
 
       const targetList = [...targetSet].sort((a, b) => a - b);
       const { tileOutlines, highlights } = this._tileOutlinesAndHighlights(tiling.tiles, matchingTiles, targetList);
-      const description = matchingTiles.length === 1
-        ? `This tile must contain a star.`
-        : `These ${matchingTiles.length} tiles must each contain a star.`;
+      const description = this._tilingIntro(tiling, tiling.tiles.length);
       hints.push({
         description,
         highlights,
@@ -875,9 +880,7 @@ export function applySingleStarRules(PuzzleSolver) {
 
       const targetList = [...targetSet].sort((a, b) => a - b);
       const { tileOutlines, highlights } = this._tileOutlinesAndHighlights(tiling.tiles, matchingTiles, targetList);
-      const description = matchingTiles.length === 1
-        ? `This tile must contain a star.`
-        : `These ${matchingTiles.length} tiles must each contain a star.`;
+      const description = this._tilingIntro(tiling, tiling.tiles.length);
       hints.push({
         description,
         highlights,
@@ -944,9 +947,10 @@ export function applySingleStarRules(PuzzleSolver) {
           for (const h of highlights) if (tileCells.has(h.idx)) h.color = HINT_SOURCE_VARIANTS[slot];
         });
 
-        const description = matchingTiles.length === 1
+        const subsetText = matchingTiles.length === 1
           ? `This tile satisfies the outlined region.`
           : `These ${matchingTiles.length} tiles each satisfy an outlined region.`;
+        const description = `${this._tilingIntro(tiling, tiling.tiles.length)} ${subsetText}`;
         hints.push({
           description,
           highlights,

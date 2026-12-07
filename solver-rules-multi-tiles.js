@@ -97,7 +97,7 @@ export function applyMultiStarTileRules(PuzzleSolver) {
           lineB.push(c * n + (u + 1));
         }
       }
-      const bandIndices = [...lineA, ...lineB].filter(i => !this.voidCells?.has(i));
+      const bandIndices = [...lineA, ...lineB].filter(i => !this.voidIndices?.has(i));
       this._tileBandLinesCache.set(key, { lineA, lineB, bandIndices });
     }
     return this._tileBandLinesCache.get(key);
@@ -106,9 +106,8 @@ export function applyMultiStarTileRules(PuzzleSolver) {
   // Cached per band rather than on the whole board state: which tilings a
   // given row/column band produces depends only on the state of THAT
   // band's own cells (via starsInBand and hasEmpty below), never on cells
-  // elsewhere on the board. A single-cell change anywhere only
-  // invalidates the (at most two row-axis and two col-axis) bands that
-  // cell actually belongs to, instead of every band on the board.
+  // elsewhere on the board. Stores only the latest state per band slot so
+  // historical states don't accumulate across a solve.
   p._confirmedTiles = function () {
     if (!this._confirmedTilesBandCache) this._confirmedTilesBandCache = new Map();
     const cache = this._confirmedTilesBandCache;
@@ -119,12 +118,14 @@ export function applyMultiStarTileRules(PuzzleSolver) {
     for (const axis of ['row', 'col']) {
       for (let u = 0; u < n - 1; u++) {
         const { lineA, lineB, bandIndices } = this._tileBandLines(axis, u);
+        const slot = axis + ':' + u;
         const stateKey = bandIndices.map(i => this.vState(i)).join(',');
-        const cacheKey = axis + ':' + u + ':' + stateKey;
-        if (!cache.has(cacheKey)) {
-          cache.set(cacheKey, this._confirmedTilesBand(axis, u, quota, lineA, lineB));
+        let entry = cache.get(slot);
+        if (!entry || entry.stateKey !== stateKey) {
+          entry = { stateKey, value: this._confirmedTilesBand(axis, u, quota, lineA, lineB) };
+          cache.set(slot, entry);
         }
-        for (const tiling of cache.get(cacheKey)) tilings.push(tiling);
+        for (const tiling of entry.value) tilings.push(tiling);
       }
     }
     return tilings;
@@ -139,7 +140,7 @@ export function applyMultiStarTileRules(PuzzleSolver) {
   // state, which a plain per-band counter reset to 0 would not.
   p._confirmedTilesBand = function (axis, u, quota, lineA, lineB) {
     const n = lineA.length;
-    const isEmpty = (i) => !this.voidCells?.has(i) && this.vState(i) === CELL.NONE;
+    const isEmpty = (i) => !this.voidIndices?.has(i) && this.vState(i) === CELL.NONE;
 
     const starsInBand = [...lineA, ...lineB].filter(i => this.vState(i) === CELL.STAR).length;
     const k = 2 * quota - starsInBand;
@@ -502,6 +503,12 @@ export function applyMultiStarTileRules(PuzzleSolver) {
       // "still needs" once the unit already holds some of its stars, so the
       // count reads as the REMAINING need, not the unit's full quota.
       const needsWord = unit.indices.some(i => this.vState(i) === CELL.STAR) ? 'still needs' : 'needs';
+      // Anchor boardIdx only when the target unit and every tile in the combo
+      // belong to a single board (never when tiles come from a different board
+      // than a region target, which is a cross-board deduction).
+      const allBoards = new Set([unit.boardIdx, ...combo.map(t => t.boardIdx)].filter(b => b !== undefined));
+      const hasConcreteBoards = unit.boardIdx !== undefined || combo.every(t => t.boardIdx !== undefined);
+      const hintBoardIdx = allBoards.size === 1 && hasConcreteBoards ? [...allBoards][0] : undefined;
       return {
         description: combo.length === 1
           ? `The highlighted tile holds the star ${unitPhrase} ${needsWord}.`
@@ -512,7 +519,7 @@ export function applyMultiStarTileRules(PuzzleSolver) {
         // The region the tiles are filling. Amber, since the tiles
         // themselves already cycle through every TILE_OUTLINE_COLORS hue.
         regionOutlines: kind === 'region' ? this._outlineEntriesFor(unit, 'amber') : [],
-        boardIdx: unit.boardIdx
+        boardIdx: hintBoardIdx
       };
     });
   };
@@ -589,11 +596,8 @@ export function applyMultiStarTileRules(PuzzleSolver) {
 
       const targetList = [...targetSet].sort((a, b) => a - b);
       const { tileOutlines, highlights } = this._tileOutlinesAndHighlights(tiling.tiles, matchingTiles, targetList);
-      // Same wording as the 1★ hintTileSeesTooMuch.
       hints.push({
-        description: matchingTiles.length === 1
-          ? `This tile must contain a star.`
-          : `These ${matchingTiles.length} tiles must each contain a star.`,
+        description: this._tilingIntro(tiling, tiling.tiles.length),
         highlights,
         marks: targetList.map(idx => ({ idx, color: HINT_COLOR.TARGET })),
         tileOutlines,
@@ -883,8 +887,10 @@ export function applyMultiStarTileRules(PuzzleSolver) {
     if (empties.length < k || empties.length > 4 * k) return [];
 
     if (!this._unitTileEntriesCache) this._unitTileEntriesCache = new Map();
-    const cacheKey = `${unit.label}|${k}|${empties.join(',')}`;
-    if (this._unitTileEntriesCache.has(cacheKey)) return this._unitTileEntriesCache.get(cacheKey);
+    const slot = `${unit.label}|${k}`;
+    const stateKey = empties.join(',');
+    const cached = this._unitTileEntriesCache.get(slot);
+    if (cached && cached.stateKey === stateKey) return cached.value;
 
     const kind = this._unitKind(unit);
     const entries = new Map();
@@ -900,7 +906,7 @@ export function applyMultiStarTileRules(PuzzleSolver) {
       }
     });
     const result = [...entries.values()];
-    this._unitTileEntriesCache.set(cacheKey, result);
+    this._unitTileEntriesCache.set(slot, { stateKey, value: result });
     return result;
   };
 
@@ -1383,7 +1389,7 @@ export function applyMultiStarTileRules(PuzzleSolver) {
   p._tileBarFactsImpl = function () {
     const n = this.n;
     const quota = this.starsPerGroup;
-    const isEmpty = (i) => !this.voidCells?.has(i) && this.vState(i) === CELL.NONE;
+    const isEmpty = (i) => !this.voidIndices?.has(i) && this.vState(i) === CELL.NONE;
     const facts = [];
 
     for (const axis of ['row', 'col']) {
@@ -1441,6 +1447,7 @@ export function applyMultiStarTileRules(PuzzleSolver) {
             const minPrefixCount = Math.min(...prefixDP[barStart].keys());
             const minSuffixCount = Math.min(...suffixCounts.keys());
             const j = minPrefixCount + minSuffixCount;
+            if (j < 1) continue;
             const need = k - j;
             if (need < 1) continue;
 
@@ -1520,14 +1527,11 @@ export function applyMultiStarTileRules(PuzzleSolver) {
       if (seen.has(key)) continue;
       seen.set(key, true);
 
-      const lineWord = axis === 'row' ? 'row' : 'column';
-      const barWord = barCells.length === 1 ? 'cell' : 'cells';
-
       candidates.push({
         axis, lineIdx, barLen: barCells.length,
         hint: {
           boardIdx: undefined,
-          description: `The ${tiles.length} tile${tiles.length === 1 ? '' : 's'} provide${tiles.length === 1 ? 's' : ''} at most ${tiles.length} star${tiles.length === 1 ? '' : 's'} to ${this._describeLines(axis === 'row' ? 'Row' : 'Column', [lineIdx, lineIdx + 1])}, so the ${barCells.length} highlighted ${barWord} must provide at least ${need} star${need === 1 ? '' : 's'}.`,
+          description: `${tiles.length === 1 ? 'The outlined tile provides' : `The ${tiles.length} tiles provide`} at most ${tiles.length} star${tiles.length === 1 ? '' : 's'} to ${this._describeLines(axis === 'row' ? 'Row' : 'Column', [lineIdx, lineIdx + 1])}, so the ${barCells.length === 1 ? 'highlighted cell' : `${barCells.length} highlighted cells`} must provide at least ${need} star${need === 1 ? '' : 's'}.`,
           // The bar's own cells, filled (board-agnostic, so on every
           // board). Never overlaps `targets`, which are all off the bar.
           highlights: barCells.map(idx => ({ idx, color: HINT_COLOR.SOURCE })),

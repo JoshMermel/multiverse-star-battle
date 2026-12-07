@@ -60,22 +60,28 @@ const APP_SHELL = [
   './print.js',
   './print-booklet.js',
   './pdf-writer.js',
+];
+
+// Versioned third-party libraries (Firebase SDKs + marked for guides). Pinned
+// by exact URL, so served cache-first and saved on install/offline download,
+// but kept out of APP_SHELL so a blocked CDN (or transient gstatic outage)
+// never aborts updateShellCacheAtomically() for the game's own files.
+const GUIDE_LIBRARY = 'https://cdn.jsdelivr.net/npm/marked@15.0.12/marked.min.js';
+const PINNED_LIBRARIES = [
   'https://www.gstatic.com/firebasejs/10.8.0/firebase-app-compat.js',
   'https://www.gstatic.com/firebasejs/10.8.0/firebase-auth-compat.js',
   'https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore-compat.js',
+  GUIDE_LIBRARY,
 ];
 
-// What doc.html renders the guides with. Pinned, so served from cache first; not
-// in APP_SHELL, whose refresh fails as a whole if any one file can't be fetched.
-const GUIDE_LIBRARY = 'https://cdn.jsdelivr.net/npm/marked@15.0.12/marked.min.js';
-
 // The How to Solve pages, and the daily files (which the book list leaves out).
-const GUIDES = ['./how_to_solve.md', './how_to_solve2.md', './how_to_solve_regionless.md', './how_to_solve2_regionless.md'];
+const GUIDES = ['./how_to_solve.md', './how_to_solve2.md', './design.md'];
 const DAILY_BOOKS = ['daily_beginner', 'daily_medium', 'daily_hard', 'daily_expert'];
 
 // The directory this worker serves, e.g. .../multiverse-star-battle/
 const ROOT = new URL('./', self.location.href);
 const SHELL_URLS = new Set(APP_SHELL.map((path) => new URL(path, ROOT).href));
+const LIBRARY_URLS = new Set(PINNED_LIBRARIES);
 
 function isDataRequest(url) {
   return url.pathname.includes('/data/');
@@ -92,7 +98,7 @@ self.addEventListener('install', (event) => {
       .then((cache) => Promise.all(
         // Cache each file independently so one bad/renamed URL doesn't
         // block the whole app shell from precaching on first install.
-        [...APP_SHELL, GUIDE_LIBRARY].map((url) =>
+        [...APP_SHELL, ...PINNED_LIBRARIES].map((url) =>
           cache.add(url).catch((err) => console.warn('[sw] precache failed:', url, err))
         )
       ))
@@ -158,8 +164,8 @@ self.addEventListener('fetch', (event) => {
 
   // Other origins (Firestore, sign-in, ...) must go straight to the network:
   // caching them would serve stale answers forever. The exceptions are the
-  // versioned library files: the SDKs in APP_SHELL and GUIDE_LIBRARY.
-  const cacheFirst = SHELL_URLS.has(url.href) || url.href === GUIDE_LIBRARY;
+  // pinned versioned library files (Firebase SDKs and marked).
+  const cacheFirst = SHELL_URLS.has(url.href) || LIBRARY_URLS.has(url.href);
   if (!ours && !cacheFirst) return;
 
   if (ours && isDataRequest(url)) {
@@ -171,7 +177,11 @@ self.addEventListener('fetch', (event) => {
 
         const networkFetch = fetch(req)
           .then((res) => {
-            if (res && res.ok) cache.put(req, res.clone());
+            if (res && res.ok) {
+              event.waitUntil(
+                cache.put(req, res.clone()).catch((err) => console.warn('[sw] could not cache data:', req.url, err))
+              );
+            }
             return res;
           })
           .catch(() => null); // offline — nothing more to do here
@@ -226,7 +236,11 @@ self.addEventListener('fetch', (event) => {
       return fetch(req).then((res) => {
         if (res && res.ok) {
           const copy = res.clone();
-          caches.open(SHELL_CACHE_NAME).then((cache) => cache.put(req, copy));
+          event.waitUntil(
+            caches.open(SHELL_CACHE_NAME)
+              .then((cache) => cache.put(req, copy))
+              .catch((err) => console.warn('[sw] could not cache shell file:', req.url, err))
+          );
         }
         return res;
       });
@@ -296,7 +310,7 @@ async function offlineFiles() {
     for (const [, path] of text.matchAll(/(?:\]\(|src=")(?:\.\/)?(images\/[^)"\s]+)/g)) pictures.add(`./${path}`);
   }
   return [
-    ...APP_SHELL, GUIDE_LIBRARY, './doc.html', './changelog.md', ...GUIDES, ...pictures,
+    ...APP_SHELL, ...PINNED_LIBRARIES, './doc.html', './changelog.md', ...GUIDES, ...pictures,
     './data/manifest.json', ...books.map((id) => `./data/${id}.csv`),
   ];
 }
@@ -307,9 +321,9 @@ async function saveFiles(paths) {
   let full = false;
   await Promise.all(paths.map(async (path) => {
     try {
-      // Shell files are only filled in if absent: they're refreshed all
-      // together (updateShellCacheAtomically), never one by one.
-      if (APP_SHELL.includes(path) && await cachedCopy(path)) return;
+      // Shell files are only filled in if absent (refreshed atomically on
+      // navigation), and pinned versioned libraries are immutable once cached.
+      if ((APP_SHELL.includes(path) || PINNED_LIBRARIES.includes(path)) && await cachedCopy(path)) return;
       const url = new URL(path, ROOT);
       const res = await fetch(url.href, { cache: 'no-cache' });
       if (!res.ok) throw new Error(`Bad response (${res.status})`);
