@@ -16,3 +16,10 @@ tools/books_staging/
 tools/books/TODO.md
 tools/books/THRESHOLDS.md
 tools/books/ranges_proposed.toml
+
+# Python caches, macOS folder files, compiled helpers and local tool settings.
+__pycache__/
+*.pyc
+.DS_Store
+tools/_build/
+.claude/
