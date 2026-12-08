@@ -1,6 +1,25 @@
 import { CELL } from './constants.js';
 import { getNeighbors8, rowIndices, colIndices, isRegionlessBoard } from './geometry.js';
 
+export function formatDailyShareSnippet(
+  dateStr,
+  entries,
+  url = 'https://joshmermelstein.com/multiverse-star-battle/?book=daily',
+) {
+  const fmtTime = (secs) => {
+    if (typeof secs !== 'number' || !Number.isFinite(secs) || secs <= 0) return 'solved';
+    const m = Math.floor(secs / 60);
+    const s = Math.floor(secs % 60);
+    return `${m}:${String(s).padStart(2, '0')}`;
+  };
+  const lines = [`Multiverse Star Battle Daily — ${dateStr}`];
+  for (const { label, seconds } of entries) {
+    lines.push(`⭐ ${label}: ${fmtTime(seconds)}`);
+  }
+  lines.push(url);
+  return lines.join('\n');
+}
+
 export function applyRules(GameClass) {
   const p = GameClass.prototype;
 
@@ -368,6 +387,17 @@ export function applyRules(GameClass) {
           ? "🏆 Perfect! You've solved the Universe Star Battle!"
           : "🏆 Perfect! You've solved the Multiverse Star Battle!";
         this.showToast(winMessage, "win", 15000);
+
+        if (this.currentCategoryId === 'daily') {
+          const solvedPuzId = this.currentPuzzleUniqueId;
+          this._buildDailyShareSnippet().then((snippet) => {
+            if (!snippet || this.currentCategoryId !== 'daily' || this.currentPuzzleUniqueId !== solvedPuzId) return;
+            this.showToast("🏆 You solved all of today's Daily puzzles!", 'win', 20000, {
+              label: 'Share',
+              onClick: () => this._shareDailyResults(snippet),
+            });
+          }).catch(() => {});
+        }
       }
     } else {
       // Resume the timer if it was already started this session but is
@@ -386,6 +416,47 @@ export function applyRules(GameClass) {
       if (toast.classList.contains('toast-win') && !toast.classList.contains('toast-hidden')) {
         this.hideToast();
       }
+    }
+  };
+
+  // Build a spoiler-free share snippet once every Daily puzzle for today is solved;
+  // returns null if not in Daily or any daily puzzle is still unsolved.
+  p._buildDailyShareSnippet = async function () {
+    if (this.currentCategoryId !== 'daily' || !this.loadedPuzzles?.length) return null;
+    const { storageManager } = this._deps;
+    const puzzles = this.loadedPuzzles;
+    await this._ensureBrowseIds(puzzles);
+    if (this.loadedPuzzles !== puzzles) return null;
+    const solvedIds = new Set(storageManager.getSolvedList());
+    if (!puzzles.every(puz => solvedIds.has(puz._cachedId))) return null;
+    const entries = puzzles.map((puz, i) => ({
+      label: puz.dailyLabel || `Puzzle ${i + 1}`,
+      seconds: storageManager.getSolveTime(puz._cachedId),
+    }));
+    return formatDailyShareSnippet(this._getBostonDateStr(), entries);
+  };
+
+  p._shareDailyResults = async function (precomputed = null) {
+    const snippet = precomputed ?? await this._buildDailyShareSnippet();
+    if (!snippet) return;
+    try {
+      if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(snippet);
+      } else {
+        const ta = document.createElement('textarea');
+        ta.value = snippet;
+        ta.setAttribute('readonly', '');
+        ta.style.position = 'fixed';
+        ta.style.opacity = '0';
+        document.body.appendChild(ta);
+        ta.select();
+        const copied = document.execCommand('copy');
+        document.body.removeChild(ta);
+        if (!copied) throw new Error('copy failed');
+      }
+      this.showToast('Copied daily results!', 'success', 2500);
+    } catch {
+      this.showToast('Could not copy daily results.', 'error', 3000);
     }
   };
 

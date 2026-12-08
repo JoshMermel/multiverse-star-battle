@@ -230,8 +230,44 @@ export function applyInput(GameClass) {
     // on demand elsewhere.
     // Order matches the settings modal (index.html), which is sorted by
     // how often a setting gets used rather than alphabetically or by topic.
+    // --- Color scheme ---
+    //
+    // 3-way (auto / light / dark), defaulting to 'auto' (follows OS
+    // prefers-color-scheme). Migrates existing users who previously toggled
+    // the boolean 'setting-dark-mode' setting ('true' -> 'dark', 'false' -> 'light').
+    const SCHEME_KEY = 'setting-color-scheme';
+    const SCHEMES = ['auto', 'light', 'dark'];
+    let colorScheme = safeStorage.getItem(SCHEME_KEY);
+    if (!SCHEMES.includes(colorScheme)) {
+      const legacy = safeStorage.getItem('setting-dark-mode');
+      colorScheme = legacy === 'true' ? 'dark' : (legacy === 'false' ? 'light' : 'auto');
+    }
+    const schemeMedia = window.matchMedia?.('(prefers-color-scheme: dark)') ?? null;
+    const applyColorScheme = (scheme) => {
+      const dark = scheme === 'dark' || (scheme === 'auto' && Boolean(schemeMedia?.matches));
+      this._applyDarkMode(dark);
+    };
+    const schemeButtons = [...document.querySelectorAll(`#${SCHEME_KEY} button`)];
+    const setSchemeSelection = (value) => {
+      schemeButtons.forEach(btn => btn.setAttribute('aria-checked', String(btn.dataset.value === value)));
+    };
+    setSchemeSelection(colorScheme);
+    applyColorScheme(colorScheme);
+    schemeButtons.forEach(btn => {
+      btn.addEventListener('click', () => {
+        colorScheme = btn.dataset.value;
+        safeStorage.setItem(SCHEME_KEY, colorScheme);
+        setSchemeSelection(colorScheme);
+        applyColorScheme(colorScheme);
+      });
+    });
+    if (schemeMedia?.addEventListener) {
+      schemeMedia.addEventListener('change', () => {
+        if (colorScheme === 'auto') applyColorScheme('auto');
+      });
+    }
+
     const settingsToggles = [
-      { key: 'setting-dark-mode', applyOnInit: true, onChange: (self, v) => self._applyDarkMode(v) },
       { key: 'setting-auto-fill-dots', applyOnInit: false, onChange: null },
       // Read from localStorage on demand by getHint (script.js); flipping it
       // just drops any half-finished nudge/full hint sequence.
@@ -740,6 +776,19 @@ export function applyInput(GameClass) {
       completionEl.className = 'browse-completion';
       completionEl.textContent = `${solvedCount} of ${total} puzzles solved (${pct}%)`;
       if (!existing) toolbarEl.appendChild(completionEl);
+
+      const existingShare = toolbarEl.querySelector('.browse-share-btn');
+      const canShareDaily = this.currentCategoryId === 'daily' && solvedCount === total;
+      if (canShareDaily) {
+        const shareBtn = existingShare ?? document.createElement('button');
+        shareBtn.type = 'button';
+        shareBtn.className = 'browse-jump-btn browse-share-btn';
+        shareBtn.textContent = 'Share daily results';
+        shareBtn.onclick = () => this._shareDailyResults();
+        if (!existingShare) toolbarEl.appendChild(shareBtn);
+      } else if (existingShare) {
+        existingShare.remove();
+      }
     }
 
     let currentTier = null;

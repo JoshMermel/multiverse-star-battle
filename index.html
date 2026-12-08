@@ -14,16 +14,20 @@
   </script>
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Multiverse Star Battle</title>
-  <meta name="description" content="Star Battle puzzles played on two boards at once. Every star placement counts on both boards, so you solve them together. Hundreds of puzzles, from beginner to expert, with built-in hints.">
+  <meta name="description" content="Star Battle puzzles played on multiple boards at once, sharing one unique solution. Over 125,000 puzzles across 110+ books (1★ to 6★), daily challenges, printable PDF booklets, built-in hints, and offline play.">
   <link rel="canonical" href="https://joshmermelstein.com/multiverse-star-battle/">
+  <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="favicon.svg" type="image/svg+xml">
   <link rel="icon" href="favicon.ico" sizes="32x32">
   <link rel="apple-touch-icon" href="apple-touch-icon.png">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="Multiverse SB">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
   <meta name="theme-color" content="#1976d2">
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="Multiverse Star Battle">
   <meta property="og:title" content="Multiverse Star Battle">
-  <meta property="og:description" content="Two Star Battle boards, one shared solution. Solve them together.">
+  <meta property="og:description" content="Multiple Star Battle boards, one shared solution. Over 125,000 puzzles from 1★ to 6★, with hints, daily puzzles, and printable booklets.">
   <meta property="og:url" content="https://joshmermelstein.com/multiverse-star-battle/">
   <meta property="og:image" content="https://joshmermelstein.com/multiverse-star-battle/images/og-image.png">
   <meta property="og:image:width" content="1200">
@@ -31,9 +35,24 @@
   <meta property="og:image:alt" content="Two Star Battle boards side by side with identical star positions">
   <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:title" content="Multiverse Star Battle">
-  <meta name="twitter:description" content="Two Star Battle boards, one shared solution. Solve them together.">
+  <meta name="twitter:description" content="Multiple Star Battle boards, one shared solution. Over 125,000 puzzles from 1★ to 6★, with hints, daily puzzles, and printable booklets.">
   <meta name="twitter:image" content="https://joshmermelstein.com/multiverse-star-battle/images/og-image.png">
   <link rel="stylesheet" href="style.css">
+  <script>
+    // Apply saved or OS color scheme before first paint to avoid a light flash.
+    try {
+      const saved = localStorage.getItem('setting-color-scheme');
+      const legacy = localStorage.getItem('setting-dark-mode');
+      const scheme = (saved === 'light' || saved === 'dark' || saved === 'auto')
+        ? saved
+        : (legacy === 'true' ? 'dark' : (legacy === 'false' ? 'light' : 'auto'));
+      const dark = scheme === 'dark'
+        || (scheme === 'auto' && window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches);
+      if (dark) document.documentElement.setAttribute('data-theme', 'dark');
+    } catch (err) {
+      // Storage blocked: stay with the light theme.
+    }
+  </script>
 </head>
 <body>
   <header class="menu-container" aria-label="Puzzle controls">
@@ -110,16 +129,17 @@
       </div>
       <div class="modal-body">
         <div class="settings-list">
-          <label class="settings-row">
+          <div class="settings-row">
             <div class="settings-row-text">
-              <span class="settings-label">Dark mode</span>
-              <span class="settings-desc">Use a dark color theme throughout the app</span>
+              <span class="settings-label">Color scheme</span>
+              <span class="settings-desc">Match your device's appearance, or pick Light or Dark</span>
             </div>
-            <div class="toggle-switch">
-              <input type="checkbox" id="setting-dark-mode" role="switch">
-              <span class="toggle-track"><span class="toggle-thumb"></span></span>
+            <div class="segmented-control" id="setting-color-scheme" role="radiogroup" aria-label="Color scheme">
+              <button type="button" data-value="auto" role="radio" aria-checked="false">Auto</button>
+              <button type="button" data-value="light" role="radio" aria-checked="false">Light</button>
+              <button type="button" data-value="dark" role="radio" aria-checked="false">Dark</button>
             </div>
-          </label>
+          </div>
           <label class="settings-row">
             <div class="settings-row-text">
               <span class="settings-label">Auto-fill dots</span>
@@ -424,7 +444,7 @@
         <p>Use the <strong>Browse Puzzles</strong> button to see progress on the current book.</p>
 
         <h3>Settings</h3>
-        <p>Use the <strong>gear icon</strong> to edit settings like dark mode and timer visibility.</p>
+        <p>Use the <strong>gear icon</strong> to customize appearance, controls, printing, offline play, and account sync.</p>
 
 
         <p><a id="help-changelog-link" href="changelog.md" hidden>What's new</a></p>

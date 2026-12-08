@@ -34,6 +34,13 @@ const DATA_CACHE_NAME = 'msb-data-v1';
 const APP_SHELL = [
   './',
   './index.html',
+  './manifest.webmanifest',
+  './favicon.svg',
+  './favicon.ico',
+  './apple-touch-icon.png',
+  './icon-192.png',
+  './icon-512.png',
+  './icon-maskable-512.png',
   './style.css',
   './script.js',
   './renderer.js',

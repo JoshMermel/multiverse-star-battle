@@ -15,6 +15,15 @@
     comment, the title) is ignored.
 -->
 
+## 2026-12-07 — Equal Area overhaul, installable app, and polish
+
+- **Equal Area books overhauled**: 6×6, 8×8, and 9×9 Equal Area each now have full 1,000-puzzle difficulty ladders with a much gentler on-ramp (9×9 starts at Beginner; 6×6 and 8×8 start at Medium) instead of jumping straight into Expert.
+- **Installable app & Auto dark mode**: Multiverse Star Battle can now be installed to your Home Screen or Dock as a standalone app, and **Color scheme** in Settings defaults to **Auto** to match your device's light/dark setting.
+- **Daily results sharing**: Solving all of today's Daily puzzles now offers a **Share** button (on the win banner and in Browse Puzzles) to copy a spoiler-free summary with your times.
+- **Browse jump bar**: Large books now show section pills (Beginner / Medium / Hard / Expert) or page jumps in Browse Puzzles so you don't have to scroll through hundreds of puzzles.
+- **Rewritten solving guides & clearer hints**: Guides now live in three streamlined docs (1★, 2★+, and Design Notes) with crisp vector diagrams, and hint explanations have been tightened up.
+- **Symmetry book refreshes**: Updated 8×8 Symmetric (adding a missing symmetry pair and refreshing scores), 8×8 Symmetric Twin / Triplets / 1-Board, and 10×10 Regionless Symmetric.
+
 ## 2026-11-29 — Offline play and pinch zoom
 
 - **Download for offline play**: a new button in Settings saves every book and guide on your device (about 60 MB), so the whole game works without a connection. Handy before a flight.

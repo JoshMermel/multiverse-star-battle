@@ -920,11 +920,23 @@ export function applyRenderer(GameClass) {
 
   // --- Toast Notifications ---
 
-  // Show a dismissible toast notification.
-  p.showToast = function (message, type = 'info', duration = 2000) {
+  // Show a dismissible toast notification, optionally with an inline action button.
+  p.showToast = function (message, type = 'info', duration = 2000, action = null) {
     const toast = document.getElementById('toast');
     this.activeToastType = type;
-    toast.textContent = message;
+    toast.textContent = '';
+    toast.appendChild(document.createTextNode(message));
+    if (action?.label && typeof action.onClick === 'function') {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'toast-action-btn';
+      btn.textContent = action.label;
+      btn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        action.onClick();
+      });
+      toast.appendChild(btn);
+    }
     toast.className = '';
     toast.classList.add(`toast-${type}`, 'toast-hidden');
     void toast.offsetHeight;

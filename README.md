@@ -23,10 +23,13 @@ you'll arrive at the only unique solution.
 
 ```
 ├── index.html              # Game shell and UI layout
+├── doc.html                # Standalone viewer for the Markdown guides
+├── manifest.webmanifest    # PWA web app manifest (icons + standalone install)
 ├── style.css               # All visual styles and responsive layout
 ├── script.js               # StarBattleGame: page setup and orchestration
 ├── puzzle-loader.js        # Puzzle/category fetching and URL param handling
-├── input.js                # Click/drag input handling
+├── input.js                # Click/drag input handling, settings, modals
+├── keybindings.js          # Customizable keyboard shortcuts
 ├── renderer.js             # Rendering logic for the DOM
 ├── history.js              # Undo/redo management
 ├── rules.js                # Game logic, win/error detection
@@ -34,16 +37,26 @@ you'll arrive at the only unique solution.
 ├── safe-storage.js         # localStorage wrapper that never throws
 ├── constants.js            # Shared constants
 ├── geometry.js             # Shared cell/board geometry helpers
+├── changelog.js            # "What's new" popup driven by changelog.md
 ├── sw.js                   # Service worker (offline caching)
 ├── offline.js              # Settings' "Download for offline play" button
+├── print.js                # Print-booklet modal and selection parser
+├── print-booklet.js        # Vector layout planner for printable PDF booklets
+├── pdf-writer.js           # Zero-dependency binary PDF generator
 ├── solver.js               # Barrel: assembles PuzzleSolver from the pieces below
 ├── solver-core.js          # PuzzleSolver: precompute, getHint() dispatch, symmetry detection
+├── solver-nudges.js        # Incremental hint nudges (outline-only first press)
 ├── solver-rules-common.js  # Hint rules shared by 1★ and 2★+ puzzles
 ├── solver-rules-single.js  # 1★-only hint rules
 ├── solver-rules-multi.js   # 2★+ hint rules (generalized to any stars-per-unit): rule list, symmetry, lookahead
 ├── solver-rules-multi-lines.js  #   region/line completion, quota fill and partition rules
 ├── solver-rules-multi-sync.js   #   row/column <-> region sync rules
 ├── solver-rules-multi-tiles.js  #   2x2 tile rules
+├── how_to_solve.md         # 1★ solving guide (SVG diagrams in images/)
+├── how_to_solve2.md        # 2★+ solving guide
+├── design.md               # Difficulty philosophy and scoring design notes
+├── changelog.md            # Player-facing release notes
+├── tests/                  # Node unit & integration tests (run with `node --test`)
 ├── tools/
 │   ├── gen_puzzles.py   # Main for puzzle generation and scoring
 │   ├── scorer/           # Scoring engine (package; see tools/README.md)
@@ -77,16 +90,15 @@ Describes the available puzzle books:
 ```json
 {
   "groups": {
-    "8x8":              { "icon": "8×8",  "blurb": "Beginner → Expert",               "desc": "Puzzles by size and difficulty" },
-    "6x6":              { "icon": "6×6",  "blurb": "Beginner → Expert",               "desc": "Puzzles by size and difficulty" },
-    ...
+    "One Star":   { "icon": "1️⃣", "blurb": "One star in each row, column, and region",  "desc": "One star puzzles by size and difficulty" },
+    "Two Star":   { "icon": "2️⃣", "blurb": "Two stars in each row, column, and region", "desc": "Two star puzzles by size and difficulty" },
+    "Playground": { "icon": "🛝", "blurb": "Boards with a twist", "sizes": { ... } },
+    "Symmetry":   { "icon": "🔀", "blurb": "Puzzles with symmetry", "sizes": { ... } }
   },
   "categories": [
-    {"id": "8x8_beginner",        "label": "Beginner",            "group": "8x8"},
-    {"id": "8x8_medium",          "label": "Medium",              "group": "8x8"},
-    {"id": "6x6_beginner",        "label": "Beginner",            "group": "6x6"},
-    {"id": "6x6_medium",          "label": "Medium",              "group": "6x6"},
-    ...
+    {"id": "8x8_beginner", "label": "8x8 Beginner", "group": "One Star", "stars": 1, "size": "8x8"},
+    {"id": "8x8_medium",   "label": "8x8 Medium",   "group": "One Star", "stars": 1, "size": "8x8"},
+    {"id": "9x9_beginner", "label": "9x9 Beginner", "group": "Two Star", "stars": 2, "size": "9x9"}
   ]
 }
 ```

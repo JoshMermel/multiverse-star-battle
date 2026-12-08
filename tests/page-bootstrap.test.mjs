@@ -1,11 +1,11 @@
-// The inline scripts in index.html: the http -> https redirect and the service worker setup.  Run:  node --test
+// The inline scripts in index.html: the http -> https redirect, pre-paint theme setup, and service worker setup.  Run:  node --test
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import vm from 'node:vm';
 
 const html = fs.readFileSync(new URL('../index.html', import.meta.url), 'utf8');
-const [redirect, workerSetup] = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map((m) => m[1]);
+const [redirect, themeInit, workerSetup] = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map((m) => m[1]);
 
 function redirectFor(href, isSecureContext = false) {
   const url = new URL(href);
@@ -68,4 +68,27 @@ test("with caching off, only this app's worker and caches are removed", async ()
 test('with caching on, the worker is registered and nothing is removed', async () => {
   const { unregistered, registered, deleted } = await runWorkerSetup({ setting: 'true' });
   assert.deepEqual([registered, unregistered, deleted], [['sw.js'], [], []]);
+});
+
+function runThemeInit({ store = {}, osDark = false, storageBlocked = false }) {
+  let theme = null;
+  vm.runInNewContext(themeInit, {
+    localStorage: {
+      getItem: (k) => { if (storageBlocked) throw new Error('SecurityError'); return k in store ? store[k] : null; },
+    },
+    window: { matchMedia: () => ({ matches: osDark }) },
+    document: { documentElement: { setAttribute: (k, v) => { if (k === 'data-theme') theme = v; } } },
+  });
+  return theme;
+}
+
+test('pre-paint color scheme follows OS in auto mode, respects explicit choice, and migrates legacy dark mode', () => {
+  assert.equal(runThemeInit({ osDark: true }), 'dark');
+  assert.equal(runThemeInit({ osDark: false }), null);
+  assert.equal(runThemeInit({ store: { 'setting-color-scheme': 'light' }, osDark: true }), null);
+  assert.equal(runThemeInit({ store: { 'setting-color-scheme': 'dark' }, osDark: false }), 'dark');
+  assert.equal(runThemeInit({ store: { 'setting-color-scheme': 'auto' }, osDark: true }), 'dark');
+  assert.equal(runThemeInit({ store: { 'setting-dark-mode': 'true' }, osDark: false }), 'dark');
+  assert.equal(runThemeInit({ store: { 'setting-dark-mode': 'false' }, osDark: true }), null);
+  assert.equal(runThemeInit({ osDark: true, storageBlocked: true }), null);
 });

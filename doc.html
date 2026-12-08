@@ -4,18 +4,37 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Multiverse Star Battle - How to Solve</title>
+  <link rel="icon" href="favicon.svg" type="image/svg+xml">
+  <link rel="icon" href="favicon.ico" sizes="32x32">
+  <link rel="apple-touch-icon" href="apple-touch-icon.png">
+  <meta name="theme-color" content="#1976d2">
   <link rel="stylesheet" href="style.css">
   <script>
-    // Applied before paint, same key script.js/input.js uses for the game
+    // Applied before paint, same keys index.html/input.js use for the game
     // itself -- keeps this standalone page's theme in sync with the
-    // player's chosen setting without pulling in the whole game engine.
-    try {
-      if (localStorage.getItem('setting-dark-mode') === 'true') {
-        document.documentElement.setAttribute('data-theme', 'dark');
-      }
-    } catch (err) {
-      // Storage blocked: stay with the light theme.
-    }
+    // player's chosen setting (or OS preference in Auto mode).
+    (function () {
+      const mq = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)');
+      const resolveScheme = () => {
+        try {
+          const saved = localStorage.getItem('setting-color-scheme');
+          if (saved === 'light' || saved === 'dark' || saved === 'auto') return saved;
+          const legacy = localStorage.getItem('setting-dark-mode');
+          if (legacy === 'true') return 'dark';
+          if (legacy === 'false') return 'light';
+        } catch (err) {
+          // Storage blocked: fall back to Auto.
+        }
+        return 'auto';
+      };
+      const apply = () => {
+        const scheme = resolveScheme();
+        const dark = scheme === 'dark' || (scheme === 'auto' && Boolean(mq && mq.matches));
+        document.documentElement.setAttribute('data-theme', dark ? 'dark' : '');
+      };
+      apply();
+      if (mq && mq.addEventListener) mq.addEventListener('change', apply);
+    })();
   </script>
   <style>
     body.doc-page {
