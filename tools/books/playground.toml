@@ -25,9 +25,10 @@ Hard      = [115, 225]   # INFERRED from current book span -- verify
 Expert    = [190, 450]   # INFERRED from current book span -- verify
 
 [ranges.9x9_equal_area]
-Medium    = [160, 350]   # 9x9 2-star Medium range (the family has only 2 Medium puzzles: 266, 350 after the 2026-10-27 sync-size rescore; was 266, 299)
-Hard      = [300, 720]   # widened from [300,600] to include ALL 17 Hard puzzles (333-701)
-Expert    = [300, 1950]  # wide on purpose: equal-area Experts score 316-1984
+Beginner  = [120, 260]   # 9x9 equal-area Beginners score ~126-369 (9-cell districts take more steps even with Beginner rules)
+Medium    = [155, 420]   # 417 candidates for 400 slots; trims extreme >420 outliers
+Hard      = [280, 600]   # 507 candidates for 400 slots; trims extreme >600 outliers
+Expert    = [380, 745]   # exact standard 9x9 2-star Expert band (383 candidates for 100 slots)
 
 [ranges.9x9_square_free_mono]   # 2026-10-12 work-per-row ladder (books/THRESHOLDS.md)
 Beginner  = [55, 155]
@@ -191,23 +192,23 @@ tiers  = [
 ]
 bonus_each = { Grandmaster = 1, UNSOLVED = 1 }
 
-# 9x9 equal-area 2-star (every region exactly 9 cells; VotingDistrictGenerator). The gimmick leaves almost no
-# easy puzzles: of 69k generated, 99.6% are UNSOLVED, 0.29% Expert, 0.17% Grandmaster, and only 2 Medium + 8 Hard exist.
-# Final composition (Josh, 2026-10-11): Medium 2 + Hard 17 (everything) + the easiest 281 of ~421 Experts + 5 bonus Grandmasters.
-# Expert 500 (old "option B") is impossible: capture-recapture says only ~430 distinct Experts exist for this generator.
+# 9x9 equal-area 2-star (every region exactly 9 cells; VotingDistrictGenerator + gen_equal9_easy.py).
+# Originally almost all generated pairs were Expert/UNSOLVED (1 Beg, 2 Med, 46 Hard); gen_equal9_easy.py
+# added 376 Beginner, 422 Medium, and 550 Hard strip-free puzzles via high-solo pairing + solution-preserving
+# ReCom hill-climbing (banning 1x9 straight strips) so the book gets a full 100/400/400/100 ladder.
 
 [[book]]
 out    = "9x9_equal_area"
 source = "playground/equal_area_2_star_scored.csv"
 ranges = "9x9_equal_area"
 tiers  = [
-  {tier="Beginner", count=1, min=0, max=100000},                  # the one Beginner puzzle the family has (found by the 2026-10-11 all-pairs search)
-  {tier="Medium", count=2},                      # every Medium puzzle this family has
-  {tier="Hard", count=44},                       # every Hard puzzle in the band (44 of the 46 the family has)
-  {tier="Expert", count=453, pick="easiest"},    # the 453 easiest of ~1,087 Experts (=> 500 puzzles in total)
+  {tier="Beginner", count=100},
+  {tier="Medium", count=400},
+  {tier="Hard", count=400},
+  {tier="Expert", count=100},
 ]
 bonus  = { Grandmaster = 5, UNSOLVED = 5 }
-notes  = "Josh (2026-10-11): every Beginner (1), Medium (2) and Hard (44 in the band) puzzle the family has, plus the 453 easiest Experts = 500 puzzles before the 5 bonus Grandmasters and 5 bonus UNSOLVED. Before the all-pairs search the family looked exhausted (421 Experts, 17 Hards, no Beginner); about 64% of all board pairs are puzzles, so more can be found."
+notes  = "100/400/400/100 + 5 GM + 5 UNSOLVED. Easy tiers harvested by tools/gen_equal9_easy.py (high-solo pairing for natural Hards + disjoint solution-preserving ReCom hill-climbing for Beginners/Mediums, 1x9 straight strips banned)."
 
 [[book]]
 out    = "13x13_square_free"

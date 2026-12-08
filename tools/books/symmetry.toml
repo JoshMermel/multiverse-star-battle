@@ -380,3 +380,10 @@ tiers  = [
 ]
 bonus_each = { Grandmaster = 1, UNSOLVED = 1 }
 notes  = "10x10 2-star symmetric triplets: a symmetric board plus two rotated/reflected copies sharing exactly one solution. Pool built 2026-10-25/26 by copies_probe.py (translate, 180) and the solution-first planter copies_plant_sym.py (diag); see tools/copies_post.py and tools/trio_types.py."
+
+# NOTE: `8x8_symmetric` is intentionally NOT built by `build_books.py symmetry`.
+# Josh hand-curated the live book (hand-thinned similar boards, hand-picked rot90s, and
+# hand-picked Grandmasters) and maintains it via surgical rescoring/patching in
+# `tools/patch_sym8.py` (which preserves ~98% of curated puzzles while keeping scores,
+# dedupe, rot90 allowlists, and group 53 up to date). `tools/sym8_book.py` remains
+# available if a full from-scratch regeneration is ever wanted.
