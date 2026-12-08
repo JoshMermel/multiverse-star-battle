@@ -157,11 +157,12 @@ out    = "6x6_equal_area"
 source = "playground/puzzles6_equal.csv"
 ranges = "6x6_equal_area"
 tiers  = [
-  {tier="Medium", count=100},
-  {tier="Hard", count=100},
-  {tier="Expert", count=100},
+  {tier="Medium", count=400},
+  {tier="Hard", count=400},
+  {tier="Expert", count=200},
 ]
 bonus  = { Grandmaster = 5 }
+notes  = "400 Medium / 400 Hard / 200 Expert + 5 bonus Grandmasters (matching 8x8_equal_area). Extra Medium/Hard harvested via tools/gen_equal6_easy.py (pairing existing strip-free high-sees_too_much boards across D4, <=2 uses/board)."
 
 [[book]]
 out    = "8x8_equal_area"
