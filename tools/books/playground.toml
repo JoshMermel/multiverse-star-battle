@@ -168,10 +168,12 @@ out    = "8x8_equal_area"
 source = "playground/puzzles8_equal.csv"
 ranges = "8x8"
 tiers  = [
-  {tier="Expert", count=500, min=0, max=100000, pick="easiest"},    # Josh (2026-10-11): the 500 easiest Experts in the pool, whatever their score
+  {tier="Medium", count=400},
+  {tier="Hard", count=400},
+  {tier="Expert", count=200},
 ]
 bonus  = { Grandmaster = 5 }
-notes  = "The 500 easiest Experts of the 16,741 in the pool (the 2026-10-11 all-pairs search added 12,675; this family has no puzzles below Expert) + 5 bonus Grandmasters."
+notes  = "400 Medium / 400 Hard / 200 Expert + 5 bonus Grandmasters in standard 8x8 bands. Medium/Hard harvested via tools/gen_equal8_easy.py (bitmask sees_too_much single-board ReCom shaping + D4 pairing, 1x8 strips banned, <=2 uses/board); Beginner is mathematically impossible without 1x8 strips."
 
 # 8x8 square-free MONO (single board, unique solution). The pool mixes the two square-free generators
 # for variety: suffix "old" = SquareFreeGenerator (tree growth; the live book, which was probably made
