@@ -230,7 +230,7 @@ state. `solver.js` is a thin barrel file that assembles `PuzzleSolver` from
 plus the rule-mixin files (`solver-rules-common.js`,
 `solver-rules-single.js` for 1★-only rules, `solver-rules-multi.js` for
 2★+ rules, which pulls in its `-lines`, `-sync` and `-tiles` files). When the user clicks **Hint**, `getHint()` runs through a
-prioritised rule list for the puzzle's star count — the same logical
+prioritized rule list for the puzzle's star count — the same logical
 hierarchy as the Python scorer — and returns the first applicable hint.
 
 Each hint is an object with:
