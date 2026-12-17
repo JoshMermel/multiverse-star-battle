@@ -239,8 +239,6 @@ export function applyMultiStarRules(PuzzleSolver) {
   // There is no multi-stage lookahead for 2★+ (removed 2026-10-18, see the
   // comment near the end of the rule list below); fromSolution is the final
   // fallback past the Grandmaster rules.
-  // `git show gh-pages:solver-rules-multi.js` has the pre-experiment
-  // version if this doesn't pan out.
   p._getMultiStarRuleList = function () {
     return [
       // Error validation
