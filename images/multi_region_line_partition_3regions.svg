@@ -1,0 +1,211 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 878 471" width="878" height="471" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif">
+<rect width="878" height="471" fill="#ffffff"/>
+<g transform="translate(16,16)">
+<text x="19" y="18" font-size="16" font-weight="700" fill="#111111">Board 1</text>
+<g font-size="10" font-weight="600" fill="#555555" text-anchor="middle" dominant-baseline="central">
+<text x="34" y="39.5">A</text>
+<text x="64" y="39.5">B</text>
+<text x="94" y="39.5">C</text>
+<text x="124" y="39.5">D</text>
+<text x="154" y="39.5">E</text>
+<text x="184" y="39.5">F</text>
+<text x="214" y="39.5">G</text>
+<text x="244" y="39.5">H</text>
+<text x="274" y="39.5">I</text>
+<text x="304" y="39.5">J</text>
+<text x="334" y="39.5">K</text>
+<text x="364" y="39.5">L</text>
+<text x="394" y="39.5">M</text>
+<text x="9.5" y="64">1</text>
+<text x="9.5" y="94">2</text>
+<text x="9.5" y="124">3</text>
+<text x="9.5" y="154">4</text>
+<text x="9.5" y="184">5</text>
+<text x="9.5" y="214">6</text>
+<text x="9.5" y="244">7</text>
+<text x="9.5" y="274">8</text>
+<text x="9.5" y="304">9</text>
+<text x="9.5" y="334">10</text>
+<text x="9.5" y="364">11</text>
+<text x="9.5" y="394">12</text>
+<text x="9.5" y="424">13</text>
+</g>
+<g transform="translate(19,49)">
+<rect x="0" y="0" width="390" height="390" fill="#ffffff"/>
+<rect x="90" y="330" width="30" height="30" fill="rgba(0,123,255,0.25)"/>
+<path d="M 30 0 V 390 M 0 30 H 390 M 60 0 V 390 M 0 60 H 390 M 90 0 V 390 M 0 90 H 390 M 120 0 V 390 M 0 120 H 390 M 150 0 V 390 M 0 150 H 390 M 180 0 V 390 M 0 180 H 390 M 210 0 V 390 M 0 210 H 390 M 240 0 V 390 M 0 240 H 390 M 270 0 V 390 M 0 270 H 390 M 300 0 V 390 M 0 300 H 390 M 330 0 V 390 M 0 330 H 390 M 360 0 V 390 M 0 360 H 390" stroke="#cccccc" stroke-width="1" fill="none"/>
+<polygon points="105.00,332.40 107.77,341.22 117.10,341.22 109.54,346.76 112.31,355.33 105.00,350.04 97.69,355.33 100.46,346.76 92.90,341.22 102.23,341.22" fill="rgba(0,140,0,0.9)"/>
+<circle cx="165" cy="15" r="2.55" fill="#555555"/>
+<circle cx="45" cy="45" r="2.55" fill="#555555"/>
+<circle cx="105" cy="45" r="2.55" fill="#555555"/>
+<circle cx="345" cy="45" r="2.55" fill="#555555"/>
+<circle cx="45" cy="75" r="2.55" fill="#555555"/>
+<circle cx="105" cy="75" r="2.55" fill="#555555"/>
+<circle cx="165" cy="75" r="2.55" fill="#555555"/>
+<circle cx="225" cy="75" r="2.55" fill="#555555"/>
+<circle cx="255" cy="75" r="2.55" fill="#555555"/>
+<circle cx="285" cy="75" r="2.55" fill="#555555"/>
+<circle cx="45" cy="105" r="2.55" fill="#555555"/>
+<circle cx="105" cy="105" r="2.55" fill="#555555"/>
+<circle cx="165" cy="105" r="2.55" fill="#555555"/>
+<circle cx="225" cy="105" r="2.55" fill="#555555"/>
+<circle cx="105" cy="135" r="2.55" fill="#555555"/>
+<circle cx="255" cy="135" r="2.55" fill="#555555"/>
+<circle cx="285" cy="135" r="2.55" fill="#555555"/>
+<circle cx="165" cy="165" r="2.55" fill="#555555"/>
+<circle cx="285" cy="165" r="2.55" fill="#555555"/>
+<circle cx="345" cy="165" r="2.55" fill="#555555"/>
+<circle cx="375" cy="165" r="2.55" fill="#555555"/>
+<circle cx="75" cy="195" r="2.55" fill="#555555"/>
+<circle cx="135" cy="195" r="2.55" fill="#555555"/>
+<circle cx="225" cy="195" r="2.55" fill="#555555"/>
+<circle cx="345" cy="195" r="2.55" fill="#555555"/>
+<polygon points="375.00,185.70 377.05,192.21 383.93,192.21 378.35,196.30 380.39,202.63 375.00,198.72 369.61,202.63 371.65,196.30 366.07,192.21 372.95,192.21" fill="#111111"/>
+<circle cx="255" cy="225" r="2.55" fill="#555555"/>
+<circle cx="345" cy="225" r="2.55" fill="#555555"/>
+<circle cx="375" cy="225" r="2.55" fill="#555555"/>
+<circle cx="45" cy="255" r="2.55" fill="#555555"/>
+<circle cx="105" cy="255" r="2.55" fill="#555555"/>
+<circle cx="165" cy="255" r="2.55" fill="#555555"/>
+<circle cx="195" cy="255" r="2.55" fill="#555555"/>
+<circle cx="225" cy="255" r="2.55" fill="#555555"/>
+<circle cx="45" cy="285" r="2.55" fill="#555555"/>
+<circle cx="105" cy="285" r="2.55" fill="#555555"/>
+<circle cx="165" cy="285" r="2.55" fill="#555555"/>
+<polygon points="195.00,275.70 197.05,282.21 203.93,282.21 198.35,286.30 200.39,292.63 195.00,288.72 189.61,292.63 191.65,286.30 186.07,282.21 192.95,282.21" fill="#111111"/>
+<circle cx="225" cy="285" r="2.55" fill="#555555"/>
+<circle cx="255" cy="285" r="2.55" fill="#555555"/>
+<circle cx="285" cy="285" r="2.55" fill="#555555"/>
+<circle cx="345" cy="285" r="2.55" fill="#555555"/>
+<circle cx="375" cy="285" r="2.55" fill="#555555"/>
+<circle cx="45" cy="315" r="2.55" fill="#555555"/>
+<circle cx="105" cy="315" r="2.55" fill="#555555"/>
+<circle cx="165" cy="315" r="2.55" fill="#555555"/>
+<circle cx="195" cy="315" r="2.55" fill="#555555"/>
+<circle cx="225" cy="315" r="2.55" fill="#555555"/>
+<polygon points="255.00,305.70 257.05,312.21 263.93,312.21 258.35,316.30 260.39,322.63 255.00,318.72 249.61,322.63 251.65,316.30 246.07,312.21 252.95,312.21" fill="#111111"/>
+<circle cx="285" cy="315" r="2.55" fill="#555555"/>
+<circle cx="345" cy="315" r="2.55" fill="#555555"/>
+<polygon points="375.00,305.70 377.05,312.21 383.93,312.21 378.35,316.30 380.39,322.63 375.00,318.72 369.61,322.63 371.65,316.30 366.07,312.21 372.95,312.21" fill="#111111"/>
+<circle cx="225" cy="345" r="2.55" fill="#555555"/>
+<circle cx="255" cy="345" r="2.55" fill="#555555"/>
+<circle cx="285" cy="345" r="2.55" fill="#555555"/>
+<circle cx="315" cy="345" r="2.55" fill="#555555"/>
+<circle cx="345" cy="345" r="2.55" fill="#555555"/>
+<circle cx="375" cy="345" r="2.55" fill="#555555"/>
+<circle cx="15" cy="375" r="2.55" fill="#555555"/>
+<circle cx="45" cy="375" r="2.55" fill="#555555"/>
+<circle cx="75" cy="375" r="2.55" fill="#555555"/>
+<circle cx="105" cy="375" r="2.55" fill="#555555"/>
+<circle cx="135" cy="375" r="2.55" fill="#555555"/>
+<circle cx="165" cy="375" r="2.55" fill="#555555"/>
+<circle cx="195" cy="375" r="2.55" fill="#555555"/>
+<path d="M 0 30 H 30 M 30 30 H 60 M 60 30 H 90 M 120 30 H 150 M 180 0 V 30 M 150 30 H 180 M 240 0 V 30 M 240 30 H 270 M 300 0 V 30 M 300 30 H 330 M 30 30 V 60 M 30 60 H 60 M 90 30 V 60 M 120 30 V 60 M 150 60 H 180 M 180 60 H 210 M 270 30 V 60 M 240 60 H 270 M 330 30 V 60 M 60 60 V 90 M 90 60 V 90 M 120 60 V 90 M 150 60 V 90 M 210 60 V 90 M 240 60 V 90 M 210 90 H 240 M 330 60 V 90 M 300 90 H 330 M 60 90 V 120 M 90 90 V 120 M 120 90 V 120 M 150 90 V 120 M 120 120 H 150 M 210 90 V 120 M 300 90 V 120 M 300 120 H 330 M 60 120 V 150 M 90 120 V 150 M 90 150 H 120 M 150 120 V 150 M 210 120 V 150 M 210 150 H 240 M 240 150 H 270 M 270 150 H 300 M 330 120 V 150 M 300 150 H 330 M 60 150 V 180 M 60 180 H 90 M 120 150 V 180 M 150 150 V 180 M 120 180 H 150 M 150 180 H 180 M 240 150 V 180 M 210 180 H 240 M 300 150 V 180 M 360 180 H 390 M 0 210 H 30 M 30 210 H 60 M 90 180 V 210 M 60 210 H 90 M 120 180 V 210 M 180 180 V 210 M 210 180 V 210 M 210 210 H 240 M 240 210 H 270 M 300 180 V 210 M 360 180 V 210 M 330 210 H 360 M 90 210 V 240 M 120 210 V 240 M 180 210 V 240 M 150 240 H 180 M 180 240 H 210 M 210 240 H 240 M 270 210 V 240 M 240 240 H 270 M 300 210 V 240 M 330 210 V 240 M 90 240 V 270 M 120 240 V 270 M 90 270 H 120 M 150 240 V 270 M 210 270 H 240 M 300 240 V 270 M 330 240 V 270 M 300 270 H 330 M 120 270 V 300 M 90 300 H 120 M 150 270 V 300 M 150 300 H 180 M 210 270 V 300 M 180 300 H 210 M 240 270 V 300 M 240 300 H 270 M 300 270 V 300 M 270 300 H 300 M 330 270 V 300 M 330 300 H 360 M 90 300 V 330 M 150 300 V 330 M 240 330 H 270 M 270 330 H 300 M 300 330 H 330 M 360 300 V 330 M 330 330 H 360 M 360 330 H 390 M 90 330 V 360 M 90 360 H 120 M 150 330 V 360 M 240 330 V 360 M 210 360 H 240 M 120 360 V 390 M 150 360 V 390 M 210 360 V 390" stroke="#000000" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+<rect x="0" y="0" width="390" height="390" fill="none" stroke="#000000" stroke-width="2.1"/>
+<path d="M 0 0 H 30 M 0 30 H 30 M 0 0 V 30 M 30 0 H 60 M 30 30 H 60 M 60 0 H 90 M 60 30 H 90 M 90 0 H 120 M 120 0 H 150 M 120 30 H 150 M 150 0 H 180 M 150 30 H 180 M 180 0 V 30 M 90 30 V 60 M 120 30 V 60 M 90 60 V 90 M 120 60 V 90 M 90 90 V 120 M 120 90 V 120 M 90 150 H 120 M 90 120 V 150 M 120 120 H 150 M 150 120 V 150 M 120 180 H 150 M 120 150 V 180 M 150 150 V 180" stroke="#007bff" stroke-opacity="0.68" stroke-width="4.8" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+<path d="M 180 0 H 210 M 180 0 V 30 M 210 0 H 240 M 240 0 V 30 M 120 30 H 150 M 120 30 V 60 M 150 30 H 180 M 150 60 H 180 M 180 60 H 210 M 240 30 H 270 M 240 60 H 270 M 270 30 V 60 M 120 60 V 90 M 150 60 V 90 M 210 90 H 240 M 210 60 V 90 M 240 60 V 90 M 120 120 H 150 M 120 90 V 120 M 150 90 V 120" stroke="#8b5a2b" stroke-opacity="0.68" stroke-width="4.8" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+<path d="M 120 180 H 150 M 120 180 V 210 M 150 180 H 180 M 180 180 V 210 M 120 210 V 240 M 150 240 H 180 M 180 210 V 240 M 120 240 V 270 M 150 240 V 270 M 120 270 V 300 M 150 270 V 300 M 90 300 H 120 M 90 300 V 330 M 150 300 V 330 M 90 360 H 120 M 90 330 V 360 M 150 330 V 360 M 120 390 H 150 M 120 360 V 390 M 150 360 V 390" stroke="#06b6d4" stroke-opacity="0.68" stroke-width="4.8" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+<path d="M 124.5 4.5 L 145.5 4.5 L 145.5 385.5 L 124.5 385.5 Z" stroke="#e08e00" stroke-opacity="0.68" stroke-width="4.8" stroke-linecap="round" stroke-linejoin="round" fill="none" stroke-dasharray="9.00 6.60"/>
+</g></g>
+<g transform="translate(453,16)">
+<text x="19" y="18" font-size="16" font-weight="700" fill="#111111">Board 2</text>
+<g font-size="10" font-weight="600" fill="#555555" text-anchor="middle" dominant-baseline="central">
+<text x="34" y="39.5">A</text>
+<text x="64" y="39.5">B</text>
+<text x="94" y="39.5">C</text>
+<text x="124" y="39.5">D</text>
+<text x="154" y="39.5">E</text>
+<text x="184" y="39.5">F</text>
+<text x="214" y="39.5">G</text>
+<text x="244" y="39.5">H</text>
+<text x="274" y="39.5">I</text>
+<text x="304" y="39.5">J</text>
+<text x="334" y="39.5">K</text>
+<text x="364" y="39.5">L</text>
+<text x="394" y="39.5">M</text>
+<text x="9.5" y="64">1</text>
+<text x="9.5" y="94">2</text>
+<text x="9.5" y="124">3</text>
+<text x="9.5" y="154">4</text>
+<text x="9.5" y="184">5</text>
+<text x="9.5" y="214">6</text>
+<text x="9.5" y="244">7</text>
+<text x="9.5" y="274">8</text>
+<text x="9.5" y="304">9</text>
+<text x="9.5" y="334">10</text>
+<text x="9.5" y="364">11</text>
+<text x="9.5" y="394">12</text>
+<text x="9.5" y="424">13</text>
+</g>
+<g transform="translate(19,49)">
+<rect x="0" y="0" width="390" height="390" fill="#ffffff"/>
+<path d="M 30 0 V 390 M 0 30 H 390 M 60 0 V 390 M 0 60 H 390 M 90 0 V 390 M 0 90 H 390 M 120 0 V 390 M 0 120 H 390 M 150 0 V 390 M 0 150 H 390 M 180 0 V 390 M 0 180 H 390 M 210 0 V 390 M 0 210 H 390 M 240 0 V 390 M 0 240 H 390 M 270 0 V 390 M 0 270 H 390 M 300 0 V 390 M 0 300 H 390 M 330 0 V 390 M 0 330 H 390 M 360 0 V 390 M 0 360 H 390" stroke="#cccccc" stroke-width="1" fill="none"/>
+<circle cx="165" cy="15" r="2.55" fill="#555555"/>
+<circle cx="45" cy="45" r="2.55" fill="#555555"/>
+<circle cx="105" cy="45" r="2.55" fill="#555555"/>
+<circle cx="345" cy="45" r="2.55" fill="#555555"/>
+<circle cx="45" cy="75" r="2.55" fill="#555555"/>
+<circle cx="105" cy="75" r="2.55" fill="#555555"/>
+<circle cx="165" cy="75" r="2.55" fill="#555555"/>
+<circle cx="225" cy="75" r="2.55" fill="#555555"/>
+<circle cx="255" cy="75" r="2.55" fill="#555555"/>
+<circle cx="285" cy="75" r="2.55" fill="#555555"/>
+<circle cx="45" cy="105" r="2.55" fill="#555555"/>
+<circle cx="105" cy="105" r="2.55" fill="#555555"/>
+<circle cx="165" cy="105" r="2.55" fill="#555555"/>
+<circle cx="225" cy="105" r="2.55" fill="#555555"/>
+<circle cx="105" cy="135" r="2.55" fill="#555555"/>
+<circle cx="255" cy="135" r="2.55" fill="#555555"/>
+<circle cx="285" cy="135" r="2.55" fill="#555555"/>
+<circle cx="165" cy="165" r="2.55" fill="#555555"/>
+<circle cx="285" cy="165" r="2.55" fill="#555555"/>
+<circle cx="345" cy="165" r="2.55" fill="#555555"/>
+<circle cx="375" cy="165" r="2.55" fill="#555555"/>
+<circle cx="75" cy="195" r="2.55" fill="#555555"/>
+<circle cx="135" cy="195" r="2.55" fill="#555555"/>
+<circle cx="225" cy="195" r="2.55" fill="#555555"/>
+<circle cx="345" cy="195" r="2.55" fill="#555555"/>
+<polygon points="375.00,185.70 377.05,192.21 383.93,192.21 378.35,196.30 380.39,202.63 375.00,198.72 369.61,202.63 371.65,196.30 366.07,192.21 372.95,192.21" fill="#111111"/>
+<circle cx="255" cy="225" r="2.55" fill="#555555"/>
+<circle cx="345" cy="225" r="2.55" fill="#555555"/>
+<circle cx="375" cy="225" r="2.55" fill="#555555"/>
+<circle cx="45" cy="255" r="2.55" fill="#555555"/>
+<circle cx="105" cy="255" r="2.55" fill="#555555"/>
+<circle cx="165" cy="255" r="2.55" fill="#555555"/>
+<circle cx="195" cy="255" r="2.55" fill="#555555"/>
+<circle cx="225" cy="255" r="2.55" fill="#555555"/>
+<circle cx="45" cy="285" r="2.55" fill="#555555"/>
+<circle cx="105" cy="285" r="2.55" fill="#555555"/>
+<circle cx="165" cy="285" r="2.55" fill="#555555"/>
+<polygon points="195.00,275.70 197.05,282.21 203.93,282.21 198.35,286.30 200.39,292.63 195.00,288.72 189.61,292.63 191.65,286.30 186.07,282.21 192.95,282.21" fill="#111111"/>
+<circle cx="225" cy="285" r="2.55" fill="#555555"/>
+<circle cx="255" cy="285" r="2.55" fill="#555555"/>
+<circle cx="285" cy="285" r="2.55" fill="#555555"/>
+<circle cx="345" cy="285" r="2.55" fill="#555555"/>
+<circle cx="375" cy="285" r="2.55" fill="#555555"/>
+<circle cx="45" cy="315" r="2.55" fill="#555555"/>
+<circle cx="105" cy="315" r="2.55" fill="#555555"/>
+<circle cx="165" cy="315" r="2.55" fill="#555555"/>
+<circle cx="195" cy="315" r="2.55" fill="#555555"/>
+<circle cx="225" cy="315" r="2.55" fill="#555555"/>
+<polygon points="255.00,305.70 257.05,312.21 263.93,312.21 258.35,316.30 260.39,322.63 255.00,318.72 249.61,322.63 251.65,316.30 246.07,312.21 252.95,312.21" fill="#111111"/>
+<circle cx="285" cy="315" r="2.55" fill="#555555"/>
+<circle cx="345" cy="315" r="2.55" fill="#555555"/>
+<polygon points="375.00,305.70 377.05,312.21 383.93,312.21 378.35,316.30 380.39,322.63 375.00,318.72 369.61,322.63 371.65,316.30 366.07,312.21 372.95,312.21" fill="#111111"/>
+<circle cx="225" cy="345" r="2.55" fill="#555555"/>
+<circle cx="255" cy="345" r="2.55" fill="#555555"/>
+<circle cx="285" cy="345" r="2.55" fill="#555555"/>
+<circle cx="315" cy="345" r="2.55" fill="#555555"/>
+<circle cx="345" cy="345" r="2.55" fill="#555555"/>
+<circle cx="375" cy="345" r="2.55" fill="#555555"/>
+<circle cx="15" cy="375" r="2.55" fill="#555555"/>
+<circle cx="45" cy="375" r="2.55" fill="#555555"/>
+<circle cx="75" cy="375" r="2.55" fill="#555555"/>
+<circle cx="105" cy="375" r="2.55" fill="#555555"/>
+<circle cx="135" cy="375" r="2.55" fill="#555555"/>
+<circle cx="165" cy="375" r="2.55" fill="#555555"/>
+<circle cx="195" cy="375" r="2.55" fill="#555555"/>
+<path d="M 90 30 H 120 M 150 0 V 30 M 210 0 V 30 M 270 0 V 30 M 240 30 H 270 M 30 60 H 60 M 90 30 V 60 M 60 60 H 90 M 120 30 V 60 M 150 30 V 60 M 120 60 H 150 M 210 30 V 60 M 240 30 V 60 M 240 60 H 270 M 270 60 H 300 M 300 60 H 330 M 30 60 V 90 M 0 90 H 30 M 150 60 V 90 M 210 60 V 90 M 240 90 H 270 M 270 90 H 300 M 330 60 V 90 M 330 90 H 360 M 360 90 H 390 M 60 120 H 90 M 90 120 H 120 M 150 90 V 120 M 120 120 H 150 M 210 90 V 120 M 240 90 V 120 M 210 120 H 240 M 300 90 V 120 M 270 120 H 300 M 0 150 H 30 M 60 120 V 150 M 30 150 H 60 M 120 120 V 150 M 210 120 V 150 M 180 150 H 210 M 270 120 V 150 M 300 150 H 330 M 330 150 H 360 M 120 150 V 180 M 90 180 H 120 M 180 150 V 180 M 150 180 H 180 M 210 180 H 240 M 270 150 V 180 M 240 180 H 270 M 300 150 V 180 M 270 180 H 300 M 360 150 V 180 M 90 180 V 210 M 120 180 V 210 M 150 180 V 210 M 120 210 H 150 M 150 210 H 180 M 210 180 V 210 M 180 210 H 210 M 240 180 V 210 M 240 210 H 270 M 360 180 V 210 M 360 210 H 390 M 90 210 V 240 M 60 240 H 90 M 270 210 V 240 M 330 240 H 360 M 60 240 V 270 M 30 270 H 60 M 90 240 V 270 M 90 270 H 120 M 120 270 H 150 M 150 270 H 180 M 180 270 H 210 M 270 240 V 270 M 240 270 H 270 M 330 240 V 270 M 300 270 H 330 M 360 240 V 270 M 360 270 H 390 M 30 270 V 300 M 0 300 H 30 M 120 270 V 300 M 210 270 V 300 M 240 270 V 300 M 210 300 H 240 M 240 300 H 270 M 300 270 V 300 M 270 300 H 300 M 120 300 V 330 M 120 330 H 150 M 210 300 V 330 M 270 300 V 330 M 270 330 H 300 M 150 330 V 360 M 210 330 V 360 M 180 360 H 210 M 300 330 V 360 M 300 360 H 330 M 150 360 V 390 M 180 360 V 390 M 330 360 V 390" stroke="#000000" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+<rect x="0" y="0" width="390" height="390" fill="none" stroke="#000000" stroke-width="2.1"/>
+</g></g>
+</svg>

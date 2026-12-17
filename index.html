@@ -1,0 +1,557 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <script>
+    // Puzzle IDs come from crypto.subtle, which browsers only provide on
+    // secure pages, so the game can't run over plain http: send public
+    // addresses on to https. localhost already counts as secure, and IP or
+    // local-network addresses are left alone since they rarely have https.
+    if (location.protocol === 'http:' && !window.isSecureContext && location.hostname.includes('.')
+        && !/^[\d.]+$|\.(local|localhost|test|lan|internal|home\.arpa)$/.test(location.hostname)) {
+      location.replace('https:' + location.href.slice('http:'.length));
+    }
+  </script>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Multiverse Star Battle</title>
+  <meta name="description" content="Star Battle puzzles played on multiple boards at once, sharing one unique solution. Over 125,000 puzzles across 110+ books (1★ to 6★), daily challenges, printable PDF booklets, built-in hints, and offline play.">
+  <link rel="canonical" href="https://joshmermelstein.com/multiverse-star-battle/">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="favicon.svg" type="image/svg+xml">
+  <link rel="icon" href="favicon.ico" sizes="32x32">
+  <link rel="apple-touch-icon" href="apple-touch-icon.png">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="Multiverse SB">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="theme-color" content="#1976d2">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="Multiverse Star Battle">
+  <meta property="og:title" content="Multiverse Star Battle">
+  <meta property="og:description" content="Multiple Star Battle boards, one shared solution. Over 125,000 puzzles from 1★ to 6★, with hints, daily puzzles, and printable booklets.">
+  <meta property="og:url" content="https://joshmermelstein.com/multiverse-star-battle/">
+  <meta property="og:image" content="https://joshmermelstein.com/multiverse-star-battle/images/og-image.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="Two Star Battle boards side by side with identical star positions">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="Multiverse Star Battle">
+  <meta name="twitter:description" content="Multiple Star Battle boards, one shared solution. Over 125,000 puzzles from 1★ to 6★, with hints, daily puzzles, and printable booklets.">
+  <meta name="twitter:image" content="https://joshmermelstein.com/multiverse-star-battle/images/og-image.png">
+  <link rel="stylesheet" href="style.css">
+  <script>
+    // Apply saved or OS color scheme before first paint to avoid a light flash.
+    try {
+      const saved = localStorage.getItem('setting-color-scheme');
+      const legacy = localStorage.getItem('setting-dark-mode');
+      const scheme = (saved === 'light' || saved === 'dark' || saved === 'auto')
+        ? saved
+        : (legacy === 'true' ? 'dark' : (legacy === 'false' ? 'light' : 'auto'));
+      const dark = scheme === 'dark'
+        || (scheme === 'auto' && window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches);
+      if (dark) document.documentElement.setAttribute('data-theme', 'dark');
+    } catch (err) {
+      // Storage blocked: stay with the light theme.
+    }
+  </script>
+</head>
+<body>
+  <header class="menu-container" aria-label="Puzzle controls">
+    <div class="menu-group menu-group--top">
+      <select id="category-select" aria-hidden="true" tabindex="-1"></select>
+      <button id="book-picker-btn" aria-haspopup="dialog" aria-label="Choose book">
+        <span class="bpb-label">
+          <span class="bpb-eyebrow">Book</span>
+          <span class="bpb-name" id="bpb-current-name">—</span>
+        </span>
+        <span class="bpb-stars-badge" id="bpb-current-stars" title="Stars per row/column/region">1★</span>
+        <span class="bpb-chevron">▼</span>
+      </button>
+      <span id="timer-container" style="display: none;">
+        <span id="timer-display" class="timer-display" aria-label="Solve timer">00:00</span>
+      </span>
+      <button id="settings-btn" class="settings-btn" aria-label="Settings" aria-haspopup="dialog">⚙</button>
+      <button id="help-btn" class="help-btn" aria-label="Instructions" aria-haspopup="dialog">?</button>
+    </div>
+
+    <div class="menu-group puzzle-nav">
+      <button id="prev-puz" class="step-btn" aria-label="Previous Puzzle">←</button>
+      <div class="input-wrapper">
+        <span class="label-top">Puzzle #</span>
+        <div class="input-relative-box">
+          <input type="number" id="puzzle-input" value="1" min="1" inputmode="numeric">
+          <span id="solved-badge" aria-label="Solved">✅</span>
+        </div>
+        <span class="label-bottom" id="puzzle-count-label">of —</span>
+        <button type="button" id="puzzle-go-btn" class="puzzle-go-btn" hidden>Go</button>
+      </div>
+      <button id="next-puz" class="step-btn" aria-label="Next Puzzle">→</button>
+      <button id="browse-btn" class="step-btn browse-btn" aria-label="Browse puzzles" disabled>Browse Puzzles</button>
+    </div>
+  </header>
+
+  <main id="game-container">
+    <div id="top-bar" class="top-bar">
+      <section id="controls" aria-label="Game controls">
+        <button id="undo-btn" class="ctrl-undo">Undo</button>
+        <button id="redo-btn" class="ctrl-redo">Redo</button>
+        <button id="reset-btn" class="ctrl-reset">Reset</button>
+        <button id="check-btn" class="ctrl-check" data-mobile-label="Check">Correct so far?</button>
+        <button id="hint-btn" class="ctrl-hint">Hint</button>
+      </section>
+
+      <div id="highlight-palette" class="highlight-palette" role="toolbar" aria-label="Cell colors" hidden></div>
+    </div>
+
+    <div id="boards-wrapper">
+      <div id="board-tabs" class="board-tabs" aria-hidden="true">
+        <button id="board-swap-btn" class="board-tab">Swap to Board 2</button>
+      </div>
+    </div>
+
+    <div id="highlight-palette-bottom" class="highlight-palette" role="toolbar" aria-label="Cell colors (bottom)" hidden></div>
+
+    <section id="controls-bottom" class="bottom-controls" aria-label="Game controls (bottom)">
+      <button id="undo-btn-bottom" class="ctrl-undo">Undo</button>
+      <button id="redo-btn-bottom" class="ctrl-redo">Redo</button>
+      <button id="reset-btn-bottom" class="ctrl-reset">Reset</button>
+      <button id="check-btn-bottom" class="ctrl-check" data-mobile-label="Check">Correct so far?</button>
+      <button id="hint-btn-bottom" class="ctrl-hint">Hint</button>
+    </section>
+  </main>
+
+  <div id="toast" class="toast-hidden" role="alert" aria-live="polite"></div>
+
+  <div id="settings-modal" class="modal-overlay modal-hidden" role="dialog" aria-modal="true" aria-labelledby="settings-modal-title">
+    <div class="modal-box">
+      <div class="modal-header">
+        <h2 id="settings-modal-title">Settings</h2>
+        <button data-close aria-label="Close">✕</button>
+      </div>
+      <div class="modal-body">
+        <div class="settings-list">
+          <div class="settings-row">
+            <div class="settings-row-text">
+              <span class="settings-label">Color scheme</span>
+              <span class="settings-desc">Match your device's appearance, or pick Light or Dark</span>
+            </div>
+            <div class="segmented-control" id="setting-color-scheme" role="radiogroup" aria-label="Color scheme">
+              <button type="button" data-value="auto" role="radio" aria-checked="false">Auto</button>
+              <button type="button" data-value="light" role="radio" aria-checked="false">Light</button>
+              <button type="button" data-value="dark" role="radio" aria-checked="false">Dark</button>
+            </div>
+          </div>
+          <label class="settings-row">
+            <div class="settings-row-text">
+              <span class="settings-label">Auto-fill dots</span>
+              <span class="settings-desc">Placing a star automatically dots the remaining empty cells in that row, column, and region</span>
+            </div>
+            <div class="toggle-switch">
+              <input type="checkbox" id="setting-auto-fill-dots" role="switch">
+              <span class="toggle-track"><span class="toggle-thumb"></span></span>
+            </div>
+          </label>
+          <label class="settings-row">
+            <div class="settings-row-text">
+              <span class="settings-label">Incremental hints</span>
+              <span class="settings-desc">The first press of Hint only nudges you toward where to look; press it again for the full hint</span>
+            </div>
+            <div class="toggle-switch">
+              <input type="checkbox" id="setting-incremental-hints" role="switch">
+              <span class="toggle-track"><span class="toggle-thumb"></span></span>
+            </div>
+          </label>
+          <label class="settings-row">
+            <div class="settings-row-text">
+              <span class="settings-label">Show one board at a time</span>
+              <span class="settings-desc">Toggle between boards to compare</span>
+            </div>
+            <div class="toggle-switch">
+              <input type="checkbox" id="setting-tab-mode" role="switch">
+              <span class="toggle-track"><span class="toggle-thumb"></span></span>
+            </div>
+          </label>
+          <label class="settings-row">
+            <div class="settings-row-text">
+              <span class="settings-label">Axis labels</span>
+              <span class="settings-desc">Show row and column labels on each board</span>
+            </div>
+            <div class="toggle-switch">
+              <input type="checkbox" id="setting-axis-labels" role="switch">
+              <span class="toggle-track"><span class="toggle-thumb"></span></span>
+            </div>
+          </label>
+          <label class="settings-row">
+            <div class="settings-row-text">
+              <span class="settings-label">Show timer</span>
+              <span class="settings-desc">Show a timer tracking how long the puzzle takes to solve</span>
+            </div>
+            <div class="toggle-switch">
+              <input type="checkbox" id="setting-show-timer" role="switch">
+              <span class="toggle-track"><span class="toggle-thumb"></span></span>
+            </div>
+          </label>
+          <div class="settings-row settings-row--stacked">
+            <div class="settings-row-text">
+              <span class="settings-label">Button placement</span>
+              <span class="settings-desc">Where the undo/redo/reset/hint controls (and the cell-color palette, if on) go, for puzzles tall enough that the top bar scrolls out of view. "Top" keeps them above the board; "Top &amp; bottom" adds a second set below it; "Floating" keeps them pinned to the top of the screen as you scroll.</span>
+            </div>
+            <div class="segmented-control" id="setting-controls-placement" role="radiogroup" aria-label="Button placement">
+              <button type="button" data-value="top" role="radio" aria-checked="false">Top</button>
+              <button type="button" data-value="both" role="radio" aria-checked="false">Top &amp; bottom</button>
+              <button type="button" data-value="floating" role="radio" aria-checked="false">Floating</button>
+            </div>
+          </div>
+          <div class="settings-row" id="setting-cell-size-row" hidden>
+            <div class="settings-row-text">
+              <span class="settings-label">Board size</span>
+              <span class="settings-desc">How large boards are allowed to grow on a spacious screen. "Compact" leaves extra room at the bottom so a hint toast never covers the board. Hidden below desktop width, where boards already size to fit.</span>
+            </div>
+            <div class="segmented-control" id="setting-cell-size" role="radiogroup" aria-label="Board size">
+              <button type="button" data-value="compact" role="radio" aria-checked="false">Compact</button>
+              <button type="button" data-value="large" role="radio" aria-checked="false">Large</button>
+            </div>
+          </div>
+          <label class="settings-row">
+            <div class="settings-row-text">
+              <span class="settings-label">Highlight cursor row/column</span>
+              <span class="settings-desc">Also highlight the hovered cell's full row and column, on every board</span>
+            </div>
+            <div class="toggle-switch">
+              <input type="checkbox" id="setting-row-col-highlight" role="switch">
+              <span class="toggle-track"><span class="toggle-thumb"></span></span>
+            </div>
+          </label>
+          <label class="settings-row">
+            <div class="settings-row-text">
+              <span class="settings-label">Cell colors</span>
+              <span class="settings-desc">Adds a palette next to the buttons (see Button placement) for marking empty cells with colors and textures (a cell can hold one of each, e.g. color for one board and texture for the other) to keep track of your own deductions. Marks hide under a dot or star and return if it's removed. The Hide marks button hides them all (and Show marks brings them back); painting a new mark shows them again. Hidden while a hint is showing.</span>
+            </div>
+            <div class="toggle-switch">
+              <input type="checkbox" id="setting-highlights" role="switch">
+              <span class="toggle-track"><span class="toggle-thumb"></span></span>
+            </div>
+          </label>
+          <label class="settings-row">
+            <div class="settings-row-text">
+              <span class="settings-label">Aggressive caching</span>
+              <span class="settings-desc">Saves the app, and each book once you've opened it, for use without a connection. To get every book before a flight, use Download below.</span>
+            </div>
+            <div class="toggle-switch">
+              <input type="checkbox" id="setting-aggressive-caching" role="switch">
+              <span class="toggle-track"><span class="toggle-thumb"></span></span>
+            </div>
+          </label>
+          <div class="settings-row" id="offline-row">
+            <div class="settings-row-text">
+              <span class="settings-label">Download for offline play</span>
+              <span class="settings-desc" id="offline-status" role="status"></span>
+            </div>
+            <button id="offline-btn" class="auth-btn" type="button">Download</button>
+          </div>
+        </div>
+        <div class="settings-account-zone">
+          <div class="settings-row-text">
+            <span class="settings-label">Keyboard shortcuts</span>
+            <span class="settings-desc">Choose keys for undo, hint, cell colors and more — handy for keeping one hand off the mouse.</span>
+          </div>
+          <button id="keys-btn" class="auth-btn" aria-haspopup="dialog">Customize…</button>
+        </div>
+        <div class="settings-account-zone">
+          <div class="settings-row-text">
+            <span class="settings-label">Print puzzles</span>
+            <span class="settings-desc">Make a PDF booklet of puzzles from the current book, with an answer key.</span>
+          </div>
+          <button id="print-btn" class="auth-btn" aria-haspopup="dialog">Print…</button>
+        </div>
+        <div class="settings-account-zone">
+          <div class="settings-row-text">
+            <span class="settings-label">Account Sync</span>
+            <span class="settings-desc">Sign in to back up and sync your progress across devices.</span>
+          </div>
+          <button id="auth-btn" class="auth-btn" aria-label="Sign In">Sign In</button>
+        </div>
+        <div class="settings-danger-zone">
+          <div class="settings-row-text">
+            <span class="settings-label">Clear all saves</span>
+            <span class="settings-desc">Permanently deletes all puzzle progress and solved history. If you're signed in, your other devices are cleared too.</span>
+          </div>
+          <button id="clear-saves-btn" class="danger-btn">Clear saves</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div id="account-modal" class="modal-overlay modal-hidden" role="dialog" aria-modal="true" aria-labelledby="account-modal-title">
+    <div class="modal-box">
+      <div class="modal-header">
+        <h2 id="account-modal-title">Different account</h2>
+        <button data-choice="cancel" aria-label="Close and sign out">✕</button>
+      </div>
+      <div class="modal-body">
+        <p class="print-intro">The progress saved in this browser belongs to another account. You've signed in as <strong id="account-name">this account</strong>.</p>
+        <p class="print-intro"><strong>Use this account's progress</strong> puts the other account's progress away on this browser. It comes back when that account signs in again.</p>
+        <p class="print-intro"><strong>Merge</strong> adds the progress on this browser to this account.</p>
+        <div class="print-actions account-actions">
+          <button data-choice="cancel" class="secondary-btn" type="button">Sign out</button>
+          <button data-choice="merge" class="secondary-btn" type="button">Merge</button>
+          <button data-choice="switch" class="primary-btn" type="button">Use this account's progress</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div id="keys-modal" class="modal-overlay modal-hidden" role="dialog" aria-modal="true" aria-labelledby="keys-modal-title">
+    <div class="modal-box">
+      <div class="modal-header">
+        <h2 id="keys-modal-title">Keyboard shortcuts</h2>
+        <button data-close aria-label="Close">✕</button>
+      </div>
+      <div class="modal-body">
+        <p class="print-intro">Click a shortcut, then press the key you want (Esc and modifier combos like Ctrl+Z are fine). Shortcuts don't fire while a window like this one is open. The cell-color ones only work while "Cell colors" is on in Settings.</p>
+        <p id="keys-status" class="keys-status" role="status" aria-live="polite"></p>
+        <div id="keys-list" class="keys-list"></div>
+        <div class="print-actions">
+          <button id="keys-reset-btn" class="secondary-btn" type="button">Restore defaults</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div id="print-modal" class="modal-overlay modal-hidden" role="dialog" aria-modal="true" aria-labelledby="print-modal-title">
+    <div class="modal-box">
+      <div class="modal-header">
+        <h2 id="print-modal-title">Print puzzles</h2>
+        <button data-close aria-label="Close">✕</button>
+      </div>
+      <div class="modal-body">
+        <p class="print-intro">Make a PDF booklet of puzzles from <strong id="print-book-name">this book</strong>, numbered as they are in the game, followed by an answer key.</p>
+        <div class="settings-list">
+          <div class="settings-row settings-row--stacked">
+            <div class="settings-row-text">
+              <label class="settings-label" for="print-selection">Puzzles</label>
+              <span class="settings-desc">A range, a list, or both — like <code>1-10</code> or <code>3, 7, 12-15</code>. Type <code>all</code> for the whole book (<span id="print-book-total">—</span> puzzles).</span>
+            </div>
+            <input type="text" id="print-selection" class="settings-input" autocomplete="off" autocapitalize="off" spellcheck="false" inputmode="text">
+            <span id="print-selection-error" class="print-error" role="alert" hidden></span>
+          </div>
+          <div class="settings-row">
+            <div class="settings-row-text">
+              <span class="settings-label">Paper size</span>
+            </div>
+            <div class="segmented-control" id="print-paper" role="radiogroup" aria-label="Paper size">
+              <button type="button" data-value="letter" role="radio" aria-checked="false">Letter</button>
+              <button type="button" data-value="a4" role="radio" aria-checked="false">A4</button>
+            </div>
+          </div>
+          <div class="settings-row">
+            <div class="settings-row-text">
+              <label class="settings-label" for="print-per-page">Puzzles per page</label>
+              <span class="settings-desc">Auto fits as many as stay comfortably big to write in.</span>
+            </div>
+            <select id="print-per-page" class="settings-select">
+              <option value="auto">Auto</option>
+              <option value="1">1</option>
+              <option value="2">2</option>
+              <option value="3">3</option>
+              <option value="4">4</option>
+              <option value="6">6</option>
+              <option value="8">8</option>
+            </select>
+          </div>
+          <label class="settings-row">
+            <div class="settings-row-text">
+              <span class="settings-label">Row &amp; column labels</span>
+              <span class="settings-desc">Letter the columns and number the rows on every board, to refer to cells</span>
+            </div>
+            <div class="toggle-switch">
+              <input type="checkbox" id="print-axis-labels" role="switch">
+              <span class="toggle-track"><span class="toggle-thumb"></span></span>
+            </div>
+          </label>
+          <label class="settings-row">
+            <div class="settings-row-text">
+              <span class="settings-label">Answer key</span>
+              <span class="settings-desc">Add pages at the end showing every solution</span>
+            </div>
+            <div class="toggle-switch">
+              <input type="checkbox" id="print-answer-key" role="switch">
+              <span class="toggle-track"><span class="toggle-thumb"></span></span>
+            </div>
+          </label>
+        </div>
+        <p id="print-summary" class="print-summary" aria-live="polite"></p>
+        <div class="print-actions">
+          <button type="button" data-close class="secondary-btn">Cancel</button>
+          <button type="button" id="print-download-btn" class="primary-btn">Download PDF</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div id="book-picker-modal" class="modal-overlay modal-hidden" role="dialog" aria-modal="true" aria-labelledby="bp-modal-title">
+    <div class="modal-box modal-box--wide">
+      <div class="modal-header">
+        <h2 id="bp-modal-title">Choose a Book</h2>
+        <button data-close aria-label="Close">✕</button>
+      </div>
+      <div class="modal-body" id="bp-modal-body">
+        <!-- populated by JS -->
+      </div>
+    </div>
+  </div>
+
+  <div id="reset-modal" class="modal-overlay modal-hidden" role="dialog" aria-modal="true" aria-labelledby="reset-modal-title">
+    <div class="modal-box">
+      <div class="modal-header">
+        <h2 id="reset-modal-title">Clear the board?</h2>
+        <button data-close aria-label="Close">✕</button>
+      </div>
+      <div class="modal-body">
+        <p>This will erase all your progress on this puzzle.</p>
+        <div class="modal-action-row">
+          <button data-close>Cancel</button>
+          <button id="reset-modal-confirm-btn">Yes, really clear the puzzle</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div id="help-modal" class="modal-overlay modal-hidden" role="dialog" aria-modal="true" aria-labelledby="modal-title">
+    <div class="modal-box">
+      <div class="modal-header">
+        <h2 id="modal-title">How to Play</h2>
+        <button data-close aria-label="Close">✕</button>
+      </div>
+      <div class="modal-body">
+        <p id="help-rule-text">Place exactly <strong id="help-stars-count">1 star</strong> per row, column, and bold region on each board. Stars cannot touch each other, even diagonally.</p>
+
+        <p>Looking for solving techniques? See <a id="help-solve1-link" href="doc.html?file=how_to_solve.md" target="_blank" rel="noopener noreferrer">How to Solve</a> for a guide.</p>
+
+        <p id="help-solve2-link" hidden>Puzzles with more than one star per row/column/region open up extra techniques — see <a id="help-solve2-anchor" href="doc.html?file=how_to_solve2.md" target="_blank" rel="noopener noreferrer">How to Solve, Part 2</a> for a guide.</p>
+
+        <p id="help-boards-match-text">The boards always match — changes to one board automatically take effect on <span id="help-boards-match-count"></span> too.</p>
+
+        <h3>Controls</h3>
+        <ul>
+          <li><strong>Click</strong> — cycle empty → dot → star</li>
+          <li><strong>Right-click</strong> — toggle star directly</li>
+          <li><strong>Click and drag</strong> — paint dots across cells</li>
+        </ul>
+        <p>Dots are for your own bookkeeping — mark cells you've worked out can't hold a star.</p>
+
+        <h3>Navigation</h3>
+        <p>Use the <strong>Book</strong> button in the top bar to browse available puzzle collections — each book shows a description to help you choose.</p>
+        <p>Use the <strong>Browse Puzzles</strong> button to see progress on the current book.</p>
+
+        <h3>Settings</h3>
+        <p>Use the <strong>gear icon</strong> to customize appearance, controls, printing, offline play, and account sync.</p>
+
+
+        <p><a id="help-changelog-link" href="changelog.md" hidden>What's new</a></p>
+
+        <p class="modal-footer-note">
+          This game is open source. View the code on
+          <a href="https://github.com/JoshMermel/multiverse-star-battle/tree/gh-pages" target="_blank" rel="noopener noreferrer">GitHub</a>.
+        </p>
+      </div>
+    </div>
+  </div>
+
+  <div id="changelog-modal" class="modal-overlay modal-hidden" role="dialog" aria-modal="true" aria-labelledby="changelog-modal-title">
+    <div class="modal-box">
+      <div class="modal-header">
+        <h2 id="changelog-modal-title">What's New</h2>
+        <button data-close aria-label="Close">✕</button>
+      </div>
+      <div class="modal-body" id="changelog-body"></div>
+    </div>
+  </div>
+
+  <div id="browse-modal" class="modal-overlay modal-hidden" role="dialog" aria-modal="true" aria-labelledby="browse-modal-title">
+    <div class="modal-box modal-box--wide">
+      <div class="modal-header">
+        <h2 id="browse-modal-title">Browse Puzzles</h2>
+        <button data-close aria-label="Close">✕</button>
+      </div>
+      <div class="modal-body browse-modal-body">
+        <div class="browse-toolbar">
+          <div class="browse-legend">
+            <span class="legend-dot legend-solved"></span> Solved
+            <span class="legend-dot legend-in-progress"></span> In progress
+            <span class="legend-dot legend-current"></span> Current
+            <span class="legend-dot legend-unsolved"></span> Unsolved
+          </div>
+          <button id="browse-jump-btn" class="browse-jump-btn">→ First unsolved</button>
+        </div>
+        <div id="browse-jumps" class="browse-jumps" hidden></div>
+        <div id="browse-grid" class="browse-grid"></div>
+      </div>
+    </div>
+  </div>
+
+  <script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-auth-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore-compat.js"></script>
+  <script type="module" src="script.js"></script>
+
+  <script>
+    // Register the offline service worker only if the player has opted
+    // into "Aggressive caching" in Settings (default OFF — see
+    // #setting-aggressive-caching in the settings modal above, and
+    // input.js's _applyAggressiveCaching for the live-toggle counterpart
+    // to this at-load decision). When on, it caches the app shell and
+    // opportunistically caches puzzle data as it's fetched, so the game
+    // keeps working across reloads and app restarts with no network —
+    // e.g. for playing offline on a flight.
+    //
+    // This runs as a classic (non-module) inline script specifically so
+    // it executes synchronously during parsing, before script.js's
+    // deferred module graph loads — letting it tear down any worker/
+    // caches left over from a PREVIOUS visit (when the setting was on) as
+    // early as possible. Skipping re-registration alone isn't enough once
+    // the setting is off: an already-active worker from a prior visit
+    // keeps intercepting fetches — including for script.js itself — until
+    // it's actually unregistered.
+    //
+    // Dev/manual override: visit once with ?sw=on or ?sw=off to set the
+    // exact same localStorage key the Settings toggle uses — persisted,
+    // so it survives further reloads/navigations with no ?sw param at
+    // all, AND shows up correctly toggled next time Settings is opened.
+    const AGGRESSIVE_CACHING_KEY = 'setting-aggressive-caching';
+    const swParam = new URLSearchParams(location.search).get('sw');
+    let aggressiveCaching = false;
+    try {
+      if (swParam === 'on') localStorage.setItem(AGGRESSIVE_CACHING_KEY, 'true');
+      if (swParam === 'off') localStorage.setItem(AGGRESSIVE_CACHING_KEY, 'false');
+      aggressiveCaching = localStorage.getItem(AGGRESSIVE_CACHING_KEY) === 'true';
+    } catch (err) {
+      // Storage blocked: treat the setting as off.
+    }
+
+    if ('serviceWorker' in navigator) {
+      if (aggressiveCaching) {
+        window.addEventListener('load', () => {
+          navigator.serviceWorker.register('sw.js').catch((err) => {
+            console.warn('Service worker registration failed:', err);
+          });
+        });
+      } else {
+        // Off — the default for anyone who's never touched the setting,
+        // and the state for anyone who's explicitly opted back out.
+        // Only this app's own worker: getRegistrations() also lists those
+        // of every other app on the domain.
+        const ownScope = new URL('./', location.href).href;
+        navigator.serviceWorker.getRegistrations().then((regs) => {
+          regs.filter((reg) => reg.scope === ownScope).forEach((reg) => reg.unregister());
+        }).catch(() => {});
+        if (typeof caches !== 'undefined') {
+          caches.keys().then((keys) => {
+            keys.filter((k) => k.startsWith('msb-')).forEach((k) => caches.delete(k));
+          }).catch(() => {});
+        }
+      }
+    }
+  </script>
+
+</body>
+</html>

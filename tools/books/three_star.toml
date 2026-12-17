@@ -1,0 +1,161 @@
+# Books in the "Three Star" group of data/manifest.json (their pools may live in other tools/library/ dirs; see tools/build_books.py).
+# Run:  python3 build_books.py three_star   (stages to books_staging/; add --promote to copy into data/)
+
+[ranges.13x13]   # 2026-10-12: work-per-row ladder bands (books/THRESHOLDS.md)
+Beginner  = [115, 250]
+Medium    = [210, 520]
+Hard      = [555, 775]
+Expert    = [645, 1185]
+
+[ranges.14x14]   # 2026-10-12: work-per-row ladder bands (books/THRESHOLDS.md)
+Beginner  = [150, 270]
+Medium    = [275, 525]
+Hard      = [510, 770]
+Expert    = [655, 1385]
+
+
+[ranges.13x13_mono]   # 2026-10-12: work-per-row ladder bands (books/THRESHOLDS.md)
+Beginner  = [125, 235]
+Medium    = [240, 445]
+Hard      = [480, 695]
+Expert    = [570, 1095]
+
+[ranges.14x14_mono]   # 2026-10-12: work-per-row ladder bands (books/THRESHOLDS.md)
+Beginner  = [140, 230]
+Medium    = [245, 455]
+Hard      = [455, 700]
+Expert    = [560, 1165]
+
+[[book]]
+out    = "13x13_beginner"
+source = "three_star/13x13.csv"
+ranges = "13x13"
+tier   = "Beginner"
+count  = 1000
+
+[[book]]
+out    = "13x13_expert"
+source = "three_star/13x13.csv"
+ranges = "13x13"
+tier   = "Expert"
+count  = 1000
+# No bonus rows: harder 13x13 puzzles have their own books (Grandmaster, Unsolved).
+[[book]]
+out    = "13x13_hard"
+source = "three_star/13x13.csv"
+ranges = "13x13"
+tier   = "Hard"
+count  = 1000
+
+[[book]]
+out    = "13x13_medium"
+source = "three_star/13x13.csv"
+ranges = "13x13"
+tier   = "Medium"
+count  = 1000
+
+[[book]]
+out    = "14x14_3star_beginner"
+source = "three_star/14x14.csv"
+ranges = "14x14"
+tier   = "Beginner"
+count  = 1000
+
+[[book]]
+out    = "14x14_3star_expert"
+source = "three_star/14x14.csv"
+ranges = "14x14"
+tier   = "Expert"
+count  = 1000
+bonus  = { Grandmaster = 5, UNSOLVED = 5 }
+[[book]]
+out    = "14x14_3star_hard"
+source = "three_star/14x14.csv"
+ranges = "14x14"
+tier   = "Hard"
+count  = 1000
+
+[[book]]
+out    = "14x14_3star_medium"
+source = "three_star/14x14.csv"
+ranges = "14x14"
+tier   = "Medium"
+count  = 1000
+
+[[book]]
+out    = "13x13_mono"
+source = "three_star/13x13_mono.csv"
+ranges = "13x13_mono"
+tiers  = [
+  {tier="Beginner", count=100},
+  {tier="Medium", count=400},
+  {tier="Hard", count=400},
+  {tier="Expert", count=100},
+]
+bonus  = { Grandmaster = 5, UNSOLVED = 5 }
+
+[[book]]
+out    = "14x14_3star_mono"
+source = "three_star/14x14_mono.csv"
+ranges = "14x14_mono"
+tiers  = [
+  {tier="Beginner", count=100},
+  {tier="Medium", count=400},
+  {tier="Hard", count=400},
+  {tier="Expert", count=100},
+]
+bonus  = { Grandmaster = 5, UNSOLVED = 5 }
+
+# --- Three-board puzzles (2026-10-20) --------------------------------------------------------------------------------
+# Pools come from tools/gen_three_board.py (see two_star.toml). PROVISIONAL bands (copied from the 2-board tables) until
+# threshold_ladder.py derives pool-specific ones.
+
+[ranges.13x13_trio]   # 2026-10-21: threshold_ladder.py bands for the 3-board pool
+Beginner  = [160, 315]
+Medium    = [325, 600]
+Hard      = [595, 845]
+Expert    = [705, 1270]
+
+[ranges.14x14_3star_trio]   # 2026-10-20: threshold_ladder.py bands for the 3-board pool
+Beginner  = [150, 290]
+Medium    = [290, 575]
+Hard      = [570, 830]
+Expert    = [570, 1305]
+
+[[book]]
+out    = "13x13_trio"
+source = "three_board/13x13_3star.csv"
+ranges = "13x13_trio"
+tiers  = [
+  {tier="Beginner", count=100},
+  {tier="Medium", count=400},
+  {tier="Hard", count=400},
+  {tier="Expert", count=100},
+]
+bonus  = { Grandmaster = 5, UNSOLVED = 5 }
+notes  = "13x13 3-star, three boards (unbiased growth; Medium is the scarce tier)."
+
+[[book]]
+out    = "14x14_3star_trio"
+source = "three_board/14x14_3star.csv"
+ranges = "14x14_3star_trio"
+tiers  = [
+  {tier="Beginner", count=100},
+  {tier="Medium", count=400},
+  {tier="Hard", count=400},
+  {tier="Expert", count=100},
+]
+bonus  = { Grandmaster = 5, UNSOLVED = 5 }
+notes  = "14x14 3-star, three boards (small_region_frac 0.15 for the easier tiers, plus unbiased for Expert and up)."
+
+[[book]]
+out    = "13x13_grandmaster"
+source = "three_star/13x13_grandmaster.csv"
+tiers  = [ {tier="Grandmaster", count=362, min=0, max=99999} ]
+notes  = "2026-11-08 re-pick after coworker feedback (the first version had short-opening / ONE crux / easy-cleanup puzzles). Pool library/three_star/13x13_grandmaster.csv is built by tools/gm13_pool.py (run from tools/), not by build_books: every solved Grandmaster 13x13 3-star pair from the standard, square-free and Mondrian pools, kept only if rules up to Expert decide <=25% of the board AND the solve has >=2 Grandmaster-tier steps. Re-run it after rescoring the source pools (delete library/three_star/13x13_gm_hardshare.json first)."
+
+[[book]]
+out    = "13x13_unsolved"
+source = "three_star/13x13_unsolved.csv"
+tiers  = [ {tier="UNSOLVED", count=100, min=0, max=99999} ]
+notes  = "2026-11-08, Josh coworker test book: 100 UNSOLVED 13x13 3-star two-board puzzles (40 standard, 30 square-free, 30 Mondrian) chosen as the ones where no single correct guess unlocks the board (see tools/unsolved13_pool.py, run from tools/; not built by build_books). Hardest last."

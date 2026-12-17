@@ -1,0 +1,223 @@
+# Books in the "Two Star" group of data/manifest.json (their pools may live in other tools/library/ dirs; see tools/build_books.py).
+# Run:  python3 build_books.py two_star   (stages to books_staging/; add --promote to copy into data/)
+
+[ranges.9x9]   # 2026-10-12: work-per-row ladder bands (books/THRESHOLDS.md)
+Beginner  = [47, 160]
+Medium    = [160, 315]
+Hard      = [310, 465]
+Expert    = [380, 745]
+
+[ranges.10x10]   # 2026-10-12: work-per-row ladder bands (books/THRESHOLDS.md)
+Beginner  = [70, 205]
+Medium    = [190, 380]
+Hard      = [310, 500]
+Expert    = [335, 795]
+
+[ranges.14x14]   # 2026-10-12: work-per-row ladder bands (books/THRESHOLDS.md)
+Beginner  = [95, 225]
+Medium    = [200, 490]
+Hard      = [375, 645]
+Expert    = [520, 1250]
+
+[ranges.10x10_mono]   # 2026-10-12: work-per-row ladder bands (books/THRESHOLDS.md)
+Beginner  = [75, 160]
+Medium    = [170, 325]
+Hard      = [290, 480]
+Expert    = [375, 790]
+
+[ranges.14x14_2star_mono]   # 2026-10-12: work-per-row ladder bands (books/THRESHOLDS.md)
+Beginner  = [100, 205]
+Medium    = [190, 460]
+Hard      = [340, 625]
+Expert    = [485, 1055]
+
+[ranges.9x9_mono]   # 2026-10-12: work-per-row ladder bands (books/THRESHOLDS.md)
+Beginner  = [50, 140]
+Medium    = [145, 275]
+Hard      = [270, 435]
+Expert    = [335, 710]
+
+[[book]]
+out    = "10x10_beginner"
+source = "two_star/puzzles_10.csv"
+ranges = "10x10"
+tier   = "Beginner"
+count  = 1000
+
+[[book]]
+out    = "10x10_expert"
+source = "two_star/puzzles_10.csv"
+ranges = "10x10"
+tier   = "Expert"
+count  = 1000
+bonus  = { Grandmaster = 5, UNSOLVED = 5 }
+
+[[book]]
+out    = "10x10_hard"
+source = "two_star/puzzles_10.csv"
+ranges = "10x10"
+tier   = "Hard"
+count  = 1000
+
+[[book]]
+out    = "10x10_medium"
+source = "two_star/puzzles_10.csv"
+ranges = "10x10"
+tier   = "Medium"
+count  = 1000
+
+[[book]]
+out    = "14x14_2star_beginner"
+source = "two_star/puzzles_14.csv"
+ranges = "14x14"
+tier   = "Beginner"
+count  = 1000
+
+[[book]]
+out    = "14x14_2star_expert"
+source = "two_star/puzzles_14.csv"
+ranges = "14x14"
+tier   = "Expert"
+count  = 1000
+bonus  = { Grandmaster = 5, UNSOLVED = 5 }
+
+[[book]]
+out    = "14x14_2star_hard"
+source = "two_star/puzzles_14.csv"
+ranges = "14x14"
+tier   = "Hard"
+count  = 1000
+
+[[book]]
+out    = "14x14_2star_medium"
+source = "two_star/puzzles_14.csv"
+ranges = "14x14"
+tier   = "Medium"
+count  = 1000
+
+[[book]]
+out    = "9x9_beginner"
+source = "two_star/9x9.csv"
+ranges = "9x9"
+tier   = "Beginner"
+count  = 1000
+
+[[book]]
+out    = "9x9_expert"
+source = "two_star/9x9.csv"
+ranges = "9x9"
+tier   = "Expert"
+count  = 1000
+bonus  = { Grandmaster = 5, UNSOLVED = 5 }
+
+[[book]]
+out    = "9x9_hard"
+source = "two_star/9x9.csv"
+ranges = "9x9"
+tier   = "Hard"
+count  = 1000
+
+[[book]]
+out    = "9x9_medium"
+source = "two_star/9x9.csv"
+ranges = "9x9"
+tier   = "Medium"
+count  = 1000
+
+[[book]]
+out    = "9x9_mono"
+source = "two_star/9x9_mono.csv"
+ranges = "9x9_mono"
+tiers  = [
+  {tier="Beginner", count=100},
+  {tier="Medium", count=400},
+  {tier="Hard", count=400},
+  {tier="Expert", count=100},
+]
+bonus  = { Grandmaster = 5, UNSOLVED = 5 }
+
+[[book]]
+out    = "10x10_mono"
+source = "two_star/puzzles_10_mono.csv"
+ranges = "10x10_mono"
+tiers  = [
+  {tier="Beginner", count=100},
+  {tier="Medium", count=400},
+  {tier="Hard", count=400},
+  {tier="Expert", count=100},
+]
+bonus  = { Grandmaster = 5, UNSOLVED = 5 }
+
+[[book]]
+out    = "14x14_2star_mono"
+source = "two_star/puzzles_14_mono.csv"
+ranges = "14x14_2star_mono"
+tiers  = [
+  {tier="Beginner", count=100},
+  {tier="Medium", count=400},
+  {tier="Hard", count=400},
+  {tier="Expert", count=100},
+]
+bonus  = { Grandmaster = 5, UNSOLVED = 5 }
+
+# --- Three-board puzzles (2026-10-20) --------------------------------------------------------------------------------
+# Pools come from tools/gen_three_board.py (SolutionFirstPairComparator, board_count=3): the three boards share exactly one
+# solution and every single board and every pair of boards is still ambiguous, so the solver needs all three.
+# PROVISIONAL bands (copied from the 2-board tables) until threshold_ladder.py derives pool-specific ones.
+
+[ranges.9x9_trio]   # 2026-10-21: threshold_ladder.py bands for the 3-board pool
+Beginner  = [60, 175]
+Medium    = [180, 345]
+Hard      = [310, 490]
+Expert    = [400, 760]
+
+[ranges.10x10_trio]   # 2026-10-20: threshold_ladder.py bands for the 3-board pool
+Beginner  = [75, 205]
+Medium    = [210, 410]
+Hard      = [330, 530]
+Expert    = [365, 815]
+
+[ranges.14x14_2star_trio]   # 2026-10-20: threshold_ladder.py bands for the 3-board pool
+Beginner  = [100, 265]
+Medium    = [235, 555]
+Hard      = [395, 710]
+Expert    = [555, 1150]
+
+[[book]]
+out    = "9x9_trio"
+source = "three_board/9x9_2star.csv"
+ranges = "9x9_trio"
+tiers  = [
+  {tier="Beginner", count=100},
+  {tier="Medium", count=400},
+  {tier="Hard", count=400},
+  {tier="Expert", count=100},
+]
+bonus  = { Grandmaster = 5, UNSOLVED = 5 }
+notes  = "9x9 2-star, three boards (unbiased growth; Expert is rare, ~0.4% of generated)."
+
+[[book]]
+out    = "10x10_trio"
+source = "three_board/10x10_2star.csv"
+ranges = "10x10_trio"
+tiers  = [
+  {tier="Beginner", count=100},
+  {tier="Medium", count=400},
+  {tier="Hard", count=400},
+  {tier="Expert", count=100},
+]
+bonus  = { Grandmaster = 5, UNSOLVED = 5 }
+notes  = "10x10 2-star, three boards (unbiased growth)."
+
+[[book]]
+out    = "14x14_2star_trio"
+source = "three_board/14x14_2star.csv"
+ranges = "14x14_2star_trio"
+tiers  = [
+  {tier="Beginner", count=100},
+  {tier="Medium", count=400},
+  {tier="Hard", count=400},
+  {tier="Expert", count=100},
+]
+bonus  = { Grandmaster = 5, UNSOLVED = 5 }
+notes  = "14x14 2-star, three boards (small_region_frac 0.4)."

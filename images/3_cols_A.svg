@@ -1,0 +1,91 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 818 441" width="818" height="441" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif">
+<rect width="818" height="441" fill="#ffffff"/>
+<g transform="translate(16,16)">
+<text x="27" y="18" font-size="16" font-weight="700" fill="#111111">Board 1</text>
+<g font-size="15" font-weight="600" fill="#555555" text-anchor="middle" dominant-baseline="central">
+<text x="49" y="43.5">A</text>
+<text x="93" y="43.5">B</text>
+<text x="137" y="43.5">C</text>
+<text x="181" y="43.5">D</text>
+<text x="225" y="43.5">E</text>
+<text x="269" y="43.5">F</text>
+<text x="313" y="43.5">G</text>
+<text x="357" y="43.5">H</text>
+<text x="13.5" y="79">1</text>
+<text x="13.5" y="123">2</text>
+<text x="13.5" y="167">3</text>
+<text x="13.5" y="211">4</text>
+<text x="13.5" y="255">5</text>
+<text x="13.5" y="299">6</text>
+<text x="13.5" y="343">7</text>
+<text x="13.5" y="387">8</text>
+</g>
+<g transform="translate(27,57)">
+<rect x="0" y="0" width="352" height="352" fill="#ffffff"/>
+<path d="M 44 0 V 352 M 0 44 H 352 M 88 0 V 352 M 0 88 H 352 M 132 0 V 352 M 0 132 H 352 M 176 0 V 352 M 0 176 H 352 M 220 0 V 352 M 0 220 H 352 M 264 0 V 352 M 0 264 H 352 M 308 0 V 352 M 0 308 H 352" stroke="#cccccc" stroke-width="1" fill="none"/>
+<path d="M 44 44 H 88 M 220 0 V 44 M 308 0 V 44 M 264 44 H 308 M 44 44 V 88 M 0 88 H 44 M 88 44 V 88 M 88 88 H 132 M 132 88 H 176 M 220 44 V 88 M 264 44 V 88 M 132 88 V 132 M 176 88 V 132 M 220 88 V 132 M 176 132 H 220 M 264 88 V 132 M 264 132 H 308 M 308 132 H 352 M 0 176 H 44 M 44 176 H 88 M 132 132 V 176 M 176 132 V 176 M 176 176 H 220 M 220 176 H 264 M 264 176 H 308 M 88 176 V 220 M 132 176 V 220 M 88 220 H 132 M 176 176 V 220 M 308 176 V 220 M 264 220 H 308 M 308 220 H 352 M 88 220 V 264 M 44 264 H 88 M 176 220 V 264 M 132 264 H 176 M 176 264 H 220 M 264 220 V 264 M 220 264 H 264 M 44 264 V 308 M 132 264 V 308 M 44 308 V 352 M 132 308 V 352" stroke="#000000" stroke-width="3.08" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+<rect x="0" y="0" width="352" height="352" fill="none" stroke="#000000" stroke-width="3.08"/>
+</g></g>
+<g transform="translate(423,16)">
+<text x="27" y="18" font-size="16" font-weight="700" fill="#111111">Board 2</text>
+<g font-size="15" font-weight="600" fill="#555555" text-anchor="middle" dominant-baseline="central">
+<text x="49" y="43.5">A</text>
+<text x="93" y="43.5">B</text>
+<text x="137" y="43.5">C</text>
+<text x="181" y="43.5">D</text>
+<text x="225" y="43.5">E</text>
+<text x="269" y="43.5">F</text>
+<text x="313" y="43.5">G</text>
+<text x="357" y="43.5">H</text>
+<text x="13.5" y="79">1</text>
+<text x="13.5" y="123">2</text>
+<text x="13.5" y="167">3</text>
+<text x="13.5" y="211">4</text>
+<text x="13.5" y="255">5</text>
+<text x="13.5" y="299">6</text>
+<text x="13.5" y="343">7</text>
+<text x="13.5" y="387">8</text>
+</g>
+<g transform="translate(27,57)">
+<rect x="0" y="0" width="352" height="352" fill="#ffffff"/>
+<rect x="220" y="0" width="44" height="44" fill="rgba(0,123,255,0.25)"/>
+<rect x="264" y="0" width="44" height="44" fill="rgba(0,123,255,0.25)"/>
+<rect x="308" y="0" width="44" height="44" fill="rgba(0,123,255,0.25)"/>
+<rect x="220" y="44" width="44" height="44" fill="rgba(0,123,255,0.25)"/>
+<rect x="264" y="44" width="44" height="44" fill="rgba(0,123,255,0.25)"/>
+<rect x="308" y="44" width="44" height="44" fill="rgba(0,123,255,0.25)"/>
+<rect x="220" y="88" width="44" height="44" fill="rgba(0,123,255,0.25)"/>
+<rect x="264" y="88" width="44" height="44" fill="rgba(0,123,255,0.25)"/>
+<rect x="308" y="88" width="44" height="44" fill="rgba(0,123,255,0.25)"/>
+<rect x="220" y="132" width="44" height="44" fill="rgba(0,123,255,0.25)"/>
+<rect x="264" y="132" width="44" height="44" fill="rgba(0,123,255,0.25)"/>
+<rect x="308" y="132" width="44" height="44" fill="rgba(0,123,255,0.25)"/>
+<rect x="220" y="176" width="44" height="44" fill="rgba(0,123,255,0.25)"/>
+<rect x="264" y="176" width="44" height="44" fill="rgba(0,123,255,0.25)"/>
+<rect x="308" y="176" width="44" height="44" fill="rgba(0,123,255,0.25)"/>
+<rect x="220" y="220" width="44" height="44" fill="rgba(0,123,255,0.25)"/>
+<rect x="264" y="220" width="44" height="44" fill="rgba(0,123,255,0.25)"/>
+<rect x="308" y="220" width="44" height="44" fill="rgba(0,123,255,0.25)"/>
+<rect x="220" y="264" width="44" height="44" fill="rgba(0,123,255,0.25)"/>
+<rect x="264" y="264" width="44" height="44" fill="rgba(0,123,255,0.25)"/>
+<rect x="308" y="264" width="44" height="44" fill="rgba(0,123,255,0.25)"/>
+<rect x="220" y="308" width="44" height="44" fill="rgba(0,123,255,0.25)"/>
+<rect x="264" y="308" width="44" height="44" fill="rgba(0,123,255,0.25)"/>
+<rect x="308" y="308" width="44" height="44" fill="rgba(0,123,255,0.25)"/>
+<path d="M 44 0 V 352 M 0 44 H 352 M 88 0 V 352 M 0 88 H 352 M 132 0 V 352 M 0 132 H 352 M 176 0 V 352 M 0 176 H 352 M 220 0 V 352 M 0 220 H 352 M 264 0 V 352 M 0 264 H 352 M 308 0 V 352 M 0 308 H 352" stroke="#cccccc" stroke-width="1" fill="none"/>
+<circle cx="154" cy="22" r="13.2" fill="rgba(255,255,0,0.68)"/>
+<circle cx="198" cy="22" r="13.2" fill="rgba(255,255,0,0.68)"/>
+<circle cx="154" cy="66" r="13.2" fill="rgba(255,255,0,0.68)"/>
+<circle cx="198" cy="66" r="13.2" fill="rgba(255,255,0,0.68)"/>
+<circle cx="198" cy="110" r="13.2" fill="rgba(255,255,0,0.68)"/>
+<circle cx="154" cy="154" r="13.2" fill="rgba(255,255,0,0.68)"/>
+<circle cx="198" cy="154" r="13.2" fill="rgba(255,255,0,0.68)"/>
+<circle cx="154" cy="198" r="13.2" fill="rgba(255,255,0,0.68)"/>
+<circle cx="198" cy="198" r="13.2" fill="rgba(255,255,0,0.68)"/>
+<circle cx="198" cy="242" r="13.2" fill="rgba(255,255,0,0.68)"/>
+<circle cx="198" cy="286" r="13.2" fill="rgba(255,255,0,0.68)"/>
+<path d="M 0 44 H 44 M 132 0 V 44 M 88 44 H 132 M 308 0 V 44 M 44 44 V 88 M 88 44 V 88 M 44 88 H 88 M 132 44 V 88 M 132 88 H 176 M 220 88 H 264 M 308 44 V 88 M 264 88 H 308 M 88 88 V 132 M 176 88 V 132 M 132 132 H 176 M 220 88 V 132 M 176 132 H 220 M 308 132 H 352 M 0 176 H 44 M 88 132 V 176 M 44 176 H 88 M 132 132 V 176 M 308 132 V 176 M 264 176 H 308 M 88 176 V 220 M 132 176 V 220 M 88 220 H 132 M 132 220 H 176 M 264 176 V 220 M 88 220 V 264 M 88 264 H 132 M 176 220 V 264 M 264 220 V 264 M 220 264 H 264 M 132 264 V 308 M 176 264 V 308 M 220 264 V 308 M 176 308 H 220 M 132 308 V 352 M 220 308 V 352" stroke="#000000" stroke-width="3.08" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+<rect x="0" y="0" width="352" height="352" fill="none" stroke="#000000" stroke-width="3.08"/>
+<path d="M 132 0 H 176 M 132 0 V 44 M 176 0 H 220 M 220 0 H 264 M 264 0 H 308 M 132 88 H 176 M 132 44 V 88 M 176 88 V 132 M 308 0 H 352 M 352 0 V 44 M 352 44 V 88 M 352 88 V 132 M 132 132 H 176 M 132 132 V 176 M 132 220 H 176 M 132 176 V 220 M 176 220 V 264 M 176 308 H 220 M 176 264 V 308 M 352 132 V 176 M 352 176 V 220 M 352 220 V 264 M 352 264 V 308 M 220 352 H 264 M 220 308 V 352 M 264 352 H 308 M 308 352 H 352 M 352 308 V 352" stroke="#007bff" stroke-opacity="0.68" stroke-width="7.04" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+</g></g>
+</svg>

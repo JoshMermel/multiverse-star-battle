@@ -1,0 +1,34 @@
+data/tmp*.csv
+tools/*.csv
+
+# OS, editor, Python, and C build artifacts
+.DS_Store
+__pycache__/
+*.pyc
+.pytest_cache/
+.claude/
+tools/_build/
+tools/venv/
+
+# Generated puzzles not yet ready to serve from data/ -- staging area only,
+# never published.
+tools/library/
+
+# Local-only imports of third-party puzzles (never commit someone else's
+# puzzle content) -- see data/_local_psb_import.csv.
+data/_local_*.csv
+
+# Staged output of tools/build_books.py (promote to data/ with --promote).
+tools/books_staging/
+
+# Local analysis / working notes for the book pipeline (kept on disk, not in git).
+tools/books/TODO.md
+tools/books/THRESHOLDS.md
+tools/books/ranges_proposed.toml
+
+# Python caches, macOS folder files, compiled helpers and local tool settings.
+__pycache__/
+*.pyc
+.DS_Store
+tools/_build/
+.claude/

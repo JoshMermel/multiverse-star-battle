@@ -1,0 +1,146 @@
+[
+  { "id": "only_empty", "book": "armory", "puzzle": 1, "steps": 0, "showRule": "singleCellRegion", "hintIndex": 0 },
+  {
+    "id": "sees_star",
+    "book": "armory",
+    "puzzle": 1,
+    "steps": 1,
+    "combineRules": [
+      { "rule": "excludeAdjacency", "hintIndex": 0 },
+      { "rule": "excludeSolvedUnit", "hintIndex": 0 },
+      { "rule": "excludeSolvedUnit", "hintIndex": 1 },
+      { "rule": "excludeSolvedUnit", "hintIndex": 2 }
+    ]
+  },
+  { "id": "domino", "book": "armory", "puzzle": 2, "stopBeforeRule": "domino" },
+  { "id": "triomino", "book": "armory", "puzzle": 3, "stopBeforeRule": "unitSeesTooMuch", "hintIndex": 0 },
+  { "id": "triomino_middle_dot", "book": "armory", "puzzle": 3, "stopBeforeRule": "unitSeesTooMuch", "hintIndex": 2 },
+  { "id": "sees_too_much", "book": "armory", "puzzle": 4, "stopBeforeRule": "seesTooMuch3" },
+  { "id": "1_col_A", "book": "armory", "puzzle": 5, "stopBeforeRule": "unitRegionSync1", "hintIndex": 1 },
+  { "id": "1_row_B", "book": "armory", "puzzle": 5, "stopBeforeRule": "unitRegionSync1", "hintIndex": 0 },
+  { "id": "2_rows_A", "book": "armory", "puzzle": 6, "stopBeforeRule": "unitRegionSync2", "hintIndex": 3 },
+  { "id": "2_cols_B", "book": "armory", "puzzle": 6, "stopBeforeRule": "unitRegionSync2", "hintIndex": 2 },
+  { "id": "3_cols_A", "book": "armory", "puzzle": 7, "stopBeforeRule": "unitRegionSync3", "hintIndex": 1 },
+  { "id": "3_cols_B", "book": "armory", "puzzle": 7, "stopBeforeRule": "unitRegionSync3", "hintIndex": 0 },
+  { "id": "many_adjacent_A", "book": "armory", "puzzle": 8, "stopBeforeRule": "manyRegionsSync", "hintIndex": 0 },
+  { "id": "many_adjacent_B", "book": "armory", "puzzle": 8, "stopBeforeRule": "manyRegionsSync", "hintIndex": 1 },
+  { "id": "2_disjoint_A", "book": "armory", "puzzle": 9, "stopBeforeRule": "disjointUnitRegionSync2" },
+  { "id": "2_disjoint_B", "book": "armory", "puzzle": 10, "stopBeforeRule": "disjointUnitRegionSync2" },
+  { "id": "3_disjoint_rows_A", "book": "armory", "puzzle": 11, "stopBeforeRule": "disjointUnitRegionSync3", "hintIndex": 0 },
+  { "id": "3_disjoint_cols_B", "book": "armory", "puzzle": 12, "stopBeforeRule": "disjointUnitRegionSync3", "hintIndex": 0 },
+  { "id": "row_col_line_sync", "book": "armory", "puzzle": 13, "stopBeforeRule": "rowColLineSync2" },
+  { "id": "tile_domino", "book": "armory", "puzzle": 14, "stopBeforeRule": "tileDomino" },
+  { "id": "tile_sees_too_much", "book": "armory", "puzzle": 15, "stopBeforeRule": "tileSeesTooMuch" },
+  { "id": "tile_region_subset", "book": "armory", "puzzle": 16, "stopBeforeRule": "tileRegionSubset" },
+  { "id": "tile_pair_quota_fill", "book": "armory", "puzzle": 17, "stopBeforeRule": "tilePairQuotaFill" },
+  { "id": "main_diagonal_fill", "book": "armory", "puzzle": 18, "stopBeforeRule": "symmetryFill" },
+  { "id": "self_diag_2", "book": "armory", "puzzle": 19, "stopBeforeRule": "symmetryFill" },
+  { "id": "self_diag_1", "book": "armory", "puzzle": 19, "stopBeforeRule": "symmetryDeduction" },
+  { "id": "both_diag", "book": "armory", "puzzle": 20, "stopBeforeRule": "symmetryDeduction" },
+  { "id": "diagonal_parity_one_empty", "book": "armory", "puzzle": 21, "stopBeforeRule": "symmetryDeduction", "occurrence": 2 },
+  { "id": "diagonal_parity_two_empty", "book": "armory", "puzzle": 22, "stopBeforeRule": "symmetryDeduction" },
+  { "id": "rotation_180_fill", "book": "armory", "puzzle": 23, "stopBeforeRule": "symmetryFill" },
+  { "id": "self_rot180_1", "book": "armory", "puzzle": 24, "stopBeforeRule": "symmetryFill" },
+  { "id": "self_rot180_2", "book": "armory", "puzzle": 24, "stopBeforeRule": "symmetryDeduction" },
+  { "id": "both_rot180", "book": "armory", "puzzle": 25, "stopBeforeRule": "symmetryDeduction" },
+  { "id": "region_contains_region", "book": "armory", "puzzle": 26, "stopBeforeRule": "regionSubsetSync1" },
+  { "id": "double_subset", "book": "armory", "puzzle": 27, "stopBeforeRule": "regionSubsetSync2" },
+  { "id": "2_regions_crossboard", "book": "armory", "puzzle": 28, "stopBeforeRule": "crossBoardPinned2" },
+  { "id": "3_regions_crossboard", "book": "armory", "puzzle": 29, "stopBeforeRule": "crossBoardPinned3" },
+  { "id": "partial_overlap", "book": "armory", "puzzle": 30, "stopBeforeRule": "partialOverlap" },
+  { "id": "region_pair", "book": "armory", "puzzle": 31, "stopBeforeRule": "regionPairDots" },
+  { "id": "region_algebra", "book": "armory", "puzzle": 32, "stopBeforeRule": "regionAlgebra" },
+  { "id": "region_algebra_regions_region", "book": "armory", "puzzle": 39, "stopBeforeRule": "regionAlgebra" },
+  { "id": "region_algebra_row_region", "book": "armory", "puzzle": 40, "stopBeforeRule": "regionAlgebra" },
+  { "id": "region_algebra_rows_region", "book": "armory", "puzzle": 41, "stopBeforeRule": "regionAlgebra" },
+  { "id": "half_lookahead", "book": "armory", "puzzle": 33, "stopBeforeRule": "lookaheadHalfSingleBoard" },
+  { "id": "half_lookahead_2", "book": "armory", "puzzle": 34, "stopBeforeRule": "lookaheadHalf" },
+  { "id": "1_lookahead_1", "book": "armory", "puzzle": 35, "stopBeforeRule": "lookahead1", "hintIndex": 0 },
+  {
+    "id": "1_lookahead_2",
+    "book": "armory",
+    "puzzle": 35,
+    "stopBeforeRule": "lookahead1",
+    "extraCells": [
+      ["D4", "star"],
+      ["D1", "dot"], ["D2", "dot"], ["E3", "dot"], ["H4", "dot"], ["C6", "dot"],
+      ["F3", "star"], ["F6", "star"]
+    ],
+    "customHint": {
+      "highlights": [
+        { "idx": "D4", "color": "hint-source-blue" },
+        { "idx": "F3", "color": "hint-error-red" },
+        { "idx": "F6", "color": "hint-error-red" }
+      ],
+      "marks": []
+    }
+  },
+  {
+    "id": "both_or_neither",
+    "book": "armory",
+    "puzzle": 36,
+    "steps": 2,
+    "customHint": {
+      "highlights": [
+        { "idx": "F3", "color": "hint-source-blue" },
+        { "idx": "G4", "color": "hint-source-blue" }
+      ],
+      "marks": [
+        { "idx": "F3", "color": "hint-target-yellow" },
+        { "idx": "G4", "color": "hint-target-yellow" }
+      ],
+      "regionOutlines": [
+        {
+          "boardIdx": 1,
+          "color": "blue",
+          "indices": ["G1","H1","G2","H2","F3","G3","H3","H4","G5","H5","G6","H6","G7","H7","G8","H8"]
+        }
+      ]
+    }
+  },
+
+  { "id": "regionless_line_sync", "book": "armory_regionless", "puzzle": 5, "stopBeforeRule": "rowColLineSync2" },
+  { "id": "regionless_tile_sees_too_much", "book": "armory_regionless", "puzzle": 8, "stopBeforeRule": "tileSeesTooMuch" },
+  { "id": "regionless_diagonal_symmetry", "book": "armory_regionless", "puzzle": 10, "stopBeforeRule": "symmetryDeduction" },
+  { "id": "regionless_region_algebra", "book": "armory_regionless", "puzzle": 14, "stopBeforeRule": "regionAlgebra" },
+
+  { "id": "multi_only_empty", "book": "armory2", "puzzle": 1, "stopBeforeRule": "onlyEmpty" },
+  { "id": "multi_adjacency", "book": "armory2", "puzzle": 2, "stopBeforeRule": "excludeAdjacency" },
+  { "id": "multi_placement_forced_all", "book": "armory2", "puzzle": 3, "steps": 0, "showRule": "unitPlacementForcedWeakAll" },
+  { "id": "multi_placement_forced_dots", "book": "armory2", "puzzle": 4, "steps": 0, "showRule": "unitPlacementForcedWeakDots", "hintIndex": 2 },
+  { "id": "multi_placement_forced_strong", "book": "armory2", "puzzle": 5, "stopBeforeRule": "unitPlacementForcedStrongAny" },
+  { "id": "multi_tile_single_empty", "book": "armory2", "puzzle": 6, "stopBeforeRule": "tileSingleEmpty" },
+  { "id": "multi_tile_two_empty", "book": "armory2", "puzzle": 7, "stopBeforeRule": "tileTwoEmptyDot" },
+  { "id": "multi_tile_quota_fill", "book": "armory2", "puzzle": 8, "stopBeforeRule": "tileQuotaFillSingle" },
+  { "id": "multi_tile_disjoint_quota_fill", "book": "armory2", "puzzle": 9, "stopBeforeRule": "tileDisjointQuotaFill" },
+  { "id": "multi_tile_sees_too_much", "book": "armory2", "puzzle": 10, "stopBeforeRule": "tileSeesTooMuchMulti" },
+  { "id": "multi_tile_bar_trapped", "book": "armory2", "puzzle": 11, "stopBeforeRule": "tileBarTrapped" },
+  { "id": "multi_tile_pair_quota_fill", "book": "armory2", "puzzle": 12, "stopBeforeRule": "tilePairQuotaFill" },
+  { "id": "multi_region_tile_dots", "book": "armory2", "puzzle": 24, "stopBeforeRule": "regionTileDots" },
+  { "id": "multi_region_tile_star", "book": "armory2", "puzzle": 25, "stopBeforeRule": "regionTileStar" },
+  { "id": "multi_region_tile_line_fill", "book": "armory2", "puzzle": 26, "stopBeforeRule": "regionTileLineFill" },
+  { "id": "multi_unit_tile_quota_fill", "book": "armory2", "puzzle": 32, "stopBeforeRule": "tileQuotaFillSingle" },
+  { "id": "multi_unit_tile_disjoint_quota_fill", "book": "armory2", "puzzle": 33, "stopBeforeRule": "tileDisjointQuotaFill" },
+  { "id": "multi_unit_tile_sees_too_much", "book": "armory2", "puzzle": 31, "stopBeforeRule": "tileSeesTooMuchMulti" },
+  { "id": "multi_adjacent_rows", "book": "armory2", "puzzle": 13, "stopBeforeRule": "unitRegionSyncMulti2" },
+  { "id": "multi_disjoint_rows", "book": "armory2", "puzzle": 14, "stopBeforeRule": "disjointUnitRegionSyncMulti2" },
+  { "id": "multi_region_line_quota_fill", "book": "armory2", "puzzle": 15, "stopBeforeRule": "regionLineQuotaFillWeak" },
+  { "id": "multi_region_line_partition", "book": "armory2", "puzzle": 16, "stopBeforeRule": "regionLinePartitionForcedWeak" },
+  { "id": "multi_region_line_partition_3regions", "book": "armory2", "puzzle": 22, "stopBeforeRule": "regionLinePartitionForcedIntermediate" },
+  { "id": "multi_crossboard_region_line_quota_fill", "book": "armory2", "puzzle": 23, "stopBeforeRule": "crossBoardRegionLineQuotaFill" },
+  { "id": "multi_region_subset", "book": "armory2", "puzzle": 17, "stopBeforeRule": "regionSubsetHard" },
+  { "id": "multi_region_subset_expert", "book": "armory2", "puzzle": 27, "stopBeforeRule": "regionSubsetExpert" },
+  { "id": "multi_crossboard_partial_overlap", "book": "armory2", "puzzle": 18, "stopBeforeRule": "crossBoardPartialOverlapMulti" },
+  { "id": "multi_partial_subset", "book": "armory2", "puzzle": 28, "stopBeforeRule": "partialSubset" },
+  { "id": "multi_partial_subset_union", "book": "armory2", "puzzle": 29, "stopBeforeRule": "partialSubsetUnion" },
+  { "id": "multi_partial_subset_union_pair", "book": "armory2", "puzzle": 30, "stopBeforeRule": "partialSubsetUnion" },
+  { "id": "multi_region_pair", "book": "armory2", "puzzle": 19, "steps": 0, "showRule": "regionPairDots", "hintIndex": 0 },
+  { "id": "multi_region_algebra", "book": "armory2", "puzzle": 20, "stopBeforeRule": "regionAlgebra" },
+  { "id": "multi_region_algebra_row_region", "book": "armory2", "puzzle": 34, "stopBeforeRule": "regionPairTileDots", "showRule": "regionAlgebra", "hintIndex": 0 },
+  { "id": "multi_region_algebra_cols_region", "book": "armory2", "puzzle": 35, "stopBeforeRule": "regionAlgebra" },
+  { "id": "multi_lookahead_dots", "book": "armory2", "puzzle": 21, "stopBeforeRule": "lookaheadDotsSingleBoard" },
+
+  { "id": "regionless2_unit_placement", "book": "armory2_regionless", "puzzle": 3, "steps": 0, "showRule": "unitPlacementForcedWeakAll" },
+  { "id": "regionless2_tile_bar_trapped", "book": "armory2_regionless", "puzzle": 9, "stopBeforeRule": "tileBarTrapped" },
+  { "id": "regionless2_rotation_180", "book": "armory2_regionless", "puzzle": 11, "stopBeforeRule": "symmetryDeductionMulti" }
+]

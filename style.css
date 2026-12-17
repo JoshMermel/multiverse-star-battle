@@ -1,0 +1,1912 @@
+/* 1. CONFIGURATION & VARIABLES */
+:root {
+  --grid-n: 8; /* Updated by JS */
+  --board-count: 2; /* Updated by JS to the actual number of boards */
+  /* Third min() term keeps a large single/mono board from forcing a tall
+     page scroll on short viewports (laptop screens especially) -- without
+     it, cell size only ever responded to width. 270px approximates the
+     header + controls chrome above the board (measured ~214-218px) plus
+     some bottom breathing room; (grid-n + 1) is the label row plus the N
+     board rows.
+     Deliberately NOT divided by board count: at this breakpoint and at
+     max-width:600px, #boards-wrapper stacks boards in a single column
+     (one full-width board per "row"), and dividing the height budget by
+     however many are stacked used to shrink EVERY board just to try to
+     fit the whole stack on one screen -- pointlessly, since scrolling
+     between several separately-full-height boards is completely normal
+     (same principle as min-width:900px's own height cap, which only
+     applies for a single row of boards -- see that block's comment).
+     So this always sizes for ONE board's own height, whether there's
+     one or several stacked. */
+  --cell-size: clamp(20px, min(60px, 85vw / var(--grid-n), calc((100vh - 270px) / (var(--grid-n) + 1))), 60px);
+  --line-thin: 1px solid #ccc;
+
+  /* Brand */
+  --primary-blue: #1976d2;
+  --primary-blue-hover-bg: #f0f6ff;
+  --primary-blue-active-bg: #e3f0ff;
+
+  /* Semantic */
+  --color-solved: #2e7d32;
+  --color-solved-dark: #1b5e20;
+  --color-progress: #f9a825;
+  --color-progress-dark: #f57f17;
+  --color-error: #c62828;
+  --color-win: #6a1b9a;
+
+  /* Neutral palette */
+  --bg-light: #f8f9fa;
+  --bg-card: #fafafa;
+  --bg-white: #fff;
+  --border-subtle: #eee;
+  --border-light: #e0e0e0;
+  --border-input: #ddd;
+  --border-strong: #bbb;
+  --text-primary: #111;
+  --text-secondary: #666;
+  --text-muted: #888;
+  --text-subtle: #777;
+
+  /* Cell */
+  --cell-bg: #fff;
+  --cell-border: #ccc;
+
+  /* Highlight overlays */
+  --highlight-error-bg:       rgba(255, 0,   0,   0.10);
+  --highlight-drag-bg:        rgba(255, 165, 0,   0.18);
+  --highlight-hint-blue-bg:   rgba(0,   123, 255, 0.25);
+  --highlight-hint-red-bg:    rgba(255, 0,   0,   0.22);
+  --highlight-hint-red-out:   rgba(200, 0,   0,   0.55);
+  --highlight-hint-green-bg:  rgba(0,   140, 0,   0.9);
+  --highlight-hint-yellow:    rgba(255, 255, 0,   0.65);
+  --highlight-error-star:     #d00;
+
+  /* Extra SOURCE shades for hints that highlight several disjoint groups
+     at once -- see HINT_SOURCE_VARIANTS in constants.js. Chosen to stay
+     clear of every other highlight hue already in use here (yellow/green/
+     red/orange/teal). Brown (was purple -- see HINT_SOURCE_VARIANTS'
+     comment) is deliberately darker/more desaturated than blue/cyan/pink,
+     not just a different hue, so it stays distinguishable from blue by
+     lightness alone even for color vision that can't separate them by hue. */
+  --highlight-hint-brown-bg:  rgba(139, 90,  43,  0.25);
+  --highlight-hint-cyan-bg:   rgba(6,   182, 212, 0.28);
+  --highlight-hint-pink-bg:   rgba(236, 72,  153, 0.22);
+
+  /* Cross-board hover sync — desktop only */
+  --highlight-hover-sync-bg:  rgba(0, 180, 160, 0.13);
+  /* Same hue as hover-sync above, lower alpha so the full row/column band
+     (setting-row-col-highlight) reads as a softer secondary highlight
+     rather than competing with the cursor cell itself. */
+  --highlight-hover-line-bg:  rgba(0, 180, 160, 0.11);
+
+  /* "Tiles" rule family (multi-star-rules-experiment): solid box-outline
+     colors for the 2x2 tile overlay -- see TILE_OUTLINE_COLORS in
+     constants.js. Same 4 hues as the SOURCE variants above, but opaque
+     (a border needs full contrast; the -bg rgba values above are too
+     washed out to read as a crisp outline). */
+  --tile-outline-blue:   #007bff;
+  --tile-outline-brown:  #8b5a2b;
+  --tile-outline-cyan:   #06b6d4;
+  --tile-outline-pink:   #ec4899;
+
+  /* "Region/line quota fill" rule family: outline color for the full-row/
+     column band that anchors which line a hint is about -- see
+     LINE_HIGHLIGHT_COLOR in constants.js. Amber, deliberately distinct
+     from the blue SOURCE region highlight and the tile-outline hues above,
+     so the line band never reads as "part of" the region highlight it's
+     pointing at. Named directly in the hint text ("the amber-outlined
+     row/column") -- keep that wording in sync if this color ever changes. */
+  --line-highlight-amber: #e08e00;
+
+  /* The player's own cell colors (opt-in "Cell colors" setting) -- see
+     HIGHLIGHT_COLORS in constants.js. Swatches use the opaque base; cells
+     use a translucent version so stars/dots and grid lines stay legible. */
+  --hl-yellow: 240, 228, 66;
+  --hl-orange: 213, 94,  0;
+  --hl-brown:  140, 90,  43;
+  --hl-sky:    86,  180, 233;
+  --hl-blue:   0,   114, 178;
+  --hl-gray:   117, 117, 117;
+  --hl-green:  58,  165, 72;
+  --hl-red:    214, 40,  40;
+  --hl-purple: 142, 68,  173;
+  --hl-cell-alpha: 0.5;
+  /* The lighter tint shown under the cursor / while dragging in color
+     mode, in the SELECTED color (--hl-active, set from JS). */
+  --hl-cursor-alpha: 0.25;
+  /* Ink for the textures drawn over cells (and on the palette's texture
+     buttons); --hl-active is the tint under the cursor in color/texture mode
+     (JS overwrites it on <body> whenever a brush is picked). */
+  --hl-ink: rgba(0, 0, 0, 0.3);
+  --hl-active: var(--hl-yellow);
+}
+
+[data-theme="dark"] {
+  --primary-blue: #64b5f6;
+  --primary-blue-hover-bg: #1a2a3a;
+  --primary-blue-active-bg: #1e3248;
+
+  --color-solved: #66bb6a;
+  --color-solved-dark: #388e3c;
+  --color-progress: #ffca28;
+  --color-progress-dark: #ffb300;
+  --color-error: #ef5350;
+  --color-win: #ce93d8;
+
+  --bg-light: #1e1e1e;
+  --bg-card: #252525;
+  --bg-white: #1a1a1a;
+  --border-subtle: #333;
+  --border-light: #3a3a3a;
+  --border-input: #444;
+  --border-strong: #555;
+  --text-primary: #e8e8e8;
+  --text-secondary: #aaa;
+  --text-muted: #888;
+  --text-subtle: #999;
+
+  --cell-bg: #2a2a2a;
+  --cell-border: #444;
+  --line-thin: 1px solid #444;
+
+  /* Highlight overlays — higher opacity so they read on dark cell backgrounds */
+  --highlight-error-bg:       rgba(255, 80,  80,  0.28);
+  --highlight-drag-bg:        rgba(255, 180, 0,   0.32);
+  --highlight-hint-blue-bg:   rgba(80,  160, 255, 0.35);
+  --highlight-hint-red-bg:    rgba(255, 80,  80,  0.35);
+  --highlight-hint-red-out:   rgba(255, 100, 100, 0.70);
+  --highlight-hint-green-bg:  rgba(70,  230, 70,  0.9);
+  --highlight-hint-yellow:    rgba(255, 255, 80,  0.50);
+  --highlight-error-star:     #ff6b6b;
+  --hl-cell-alpha: 0.6;
+  --hl-cursor-alpha: 0.32;
+  /* The light-theme gray is nearly invisible as a tint over the dark cell
+     background, so lighten it here (swatch and cells both read this). */
+  --hl-gray: 196, 196, 196;
+  --hl-ink: rgba(255, 255, 255, 0.4);
+
+  /* Extra SOURCE shades — see the light-theme block above for why these
+     hues were picked. Boosted opacity to match the rest of this block's
+     higher-contrast-on-dark-backgrounds treatment. */
+  --highlight-hint-brown-bg:  rgba(200, 150, 90,  0.35);
+  --highlight-hint-cyan-bg:   rgba(45,  210, 230, 0.35);
+  --highlight-hint-pink-bg:   rgba(255, 110, 180, 0.32);
+
+  /* Cross-board hover sync — desktop only */
+  --highlight-hover-sync-bg:  rgba(0, 210, 190, 0.18);
+  /* Same hue as hover-sync above, lower alpha — see the light-theme block
+     above for why. */
+  --highlight-hover-line-bg:  rgba(0, 210, 190, 0.09);
+
+  /* "Tiles" rule family — brightened to match this block's higher-contrast-
+     on-dark-backgrounds treatment. */
+  --tile-outline-blue:   #50a0ff;
+  --tile-outline-brown:  #d9a066;
+  --tile-outline-cyan:   #2dd2e6;
+  --tile-outline-pink:   #ff6eb4;
+
+  /* "Region/line quota fill" line-band outline -- brightened to match this
+     block's higher-contrast-on-dark-backgrounds treatment. */
+  --line-highlight-amber: #ffb020;
+}
+
+/* 2. RESET & BASE STYLES */
+* { box-sizing: border-box; }
+
+/* Always reserve the vertical scrollbar's gutter, whether or not the page
+   actually needs to scroll right now. Without this, _recomputeBoardLayout
+   (renderer.js) can trip over its own output: switching to a shorter,
+   fewer-per-row board arrangement makes the page taller, which can cross
+   the viewport height and pop a scrollbar into existence -- and on a
+   platform/browser that reserves real layout space for it (unlike macOS's
+   default overlay scrollbars, Chrome doesn't always follow that even on
+   macOS), that shrinks every 100%-width descendant's clientWidth by the
+   scrollbar's thickness, #boards-wrapper included, with no `resize` event
+   to say so. The next recompute then measures a narrower box than the one
+   that produced the CURRENT layout, for no reason a resize actually
+   caused -- exactly the kind of self-referential state that produced a
+   real reported bug: slowly narrowing the window dropped to fewer boards
+   per row, then "snapped back" to more the moment the drag ended and one
+   final recompute ran against a width that had quietly changed underneath
+   it. Reserving the gutter unconditionally makes clientWidth depend only
+   on the actual viewport, never on this page's own content height. */
+html {
+  scrollbar-gutter: stable;
+  /* Pinch zoom stays; double-tap zoom goes, so quick taps on the controls
+     don't zoom the page. */
+  touch-action: manipulation;
+}
+
+body {
+  font-family: sans-serif;
+  margin: 0;
+  background-color: var(--bg-white);
+  color: var(--text-primary);
+}
+
+button {
+  padding: 8px 16px;
+  cursor: pointer;
+  background: var(--border-light);
+  border: 1px solid var(--border-strong);
+  border-radius: 4px;
+  color: var(--text-primary);
+  transition: background 0.2s;
+  --btn-font-size: 1rem;
+  font-size: var(--btn-font-size);
+}
+
+/* Scoped to enabled buttons only — removes need for button:disabled:hover override */
+button:not(:disabled):hover { background: var(--border-input); }
+
+button:disabled {
+  background: var(--bg-light);
+  color: var(--text-muted);
+  border-color: var(--border-light);
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+
+input[type="number"]::-webkit-outer-spin-button,
+input[type="number"]::-webkit-inner-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
+
+/* 3. LAYOUT CONTAINERS */
+#game-container {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 20px 20px 160px;
+  min-height: 100vh;
+}
+
+.menu-container {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: center;
+  gap: 20px;
+  margin-bottom: 25px;
+  padding: 15px 56px 15px 15px;
+  background: var(--bg-light);
+  border-radius: 8px;
+  box-shadow: 0 2px 5px rgba(0,0,0,0.1);
+  position: relative;
+}
+
+#boards-wrapper {
+  display: flex;
+  flex-direction: column;
+  /* `safe center`: center the board when it fits; fall back to start-alignment
+     when the board is wider than the container so the left edge stays reachable
+     by scrolling. Without `safe`, centering splits overflow equally left and
+     right but browsers clamp scroll to 0, making the left portion unreachable. */
+  align-items: safe center;
+  gap: 20px;
+  width: 100%;
+  max-width: 100%;
+  min-height: 400px;
+}
+
+/* Thin, theme-colored scrollbar for the boards row when it overflows
+   horizontally (desktop, 3+ boards or a large grid). Falls back silently
+   on browsers without scrollbar styling support. */
+#boards-wrapper {
+  scrollbar-width: thin;
+  scrollbar-color: var(--border-strong) transparent;
+}
+#boards-wrapper::-webkit-scrollbar { height: 10px; }
+#boards-wrapper::-webkit-scrollbar-track { background: transparent; }
+#boards-wrapper::-webkit-scrollbar-thumb {
+  background-color: var(--border-strong);
+  border-radius: 6px;
+  border: 2px solid var(--bg-white);
+}
+
+/* 4. MENU & INPUT COMPONENTS */
+.menu-group {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+/* Only needs to override gap — flex/align inherited from .menu-group context */
+.puzzle-nav { gap: 8px; }
+
+.input-wrapper {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  min-width: 80px;
+  margin-right: 25px;
+}
+
+.input-relative-box {
+  position: relative;
+  display: inline-block;
+}
+
+#puzzle-input {
+  width: 65px;
+  padding: 6px;
+  border: 2px solid var(--border-input);
+  border-radius: 4px;
+  text-align: center;
+  font-size: 1.125rem; /* was 18px */
+  font-weight: bold;
+  background: var(--bg-white);
+  color: var(--text-primary);
+}
+
+#puzzle-input:focus {
+  border-color: var(--primary-blue);
+  outline: none;
+}
+
+.label-top, .label-bottom {
+  font-size: 0.6875rem; /* was 11px */
+  color: var(--text-secondary);
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+}
+
+/* Stands in for the "of N" label while a typed puzzle number is waiting to
+   be committed, for keyboards with no Enter key (iOS's number pad). Same
+   footprint as the label, so nothing shifts. */
+.puzzle-go-btn {
+  padding: 1px 14px;
+  font-size: 0.75rem;
+  font-weight: 700;
+  line-height: 1.4;
+  border-radius: 10px;
+  border: 1.5px solid var(--primary-blue);
+  background: var(--primary-blue);
+  color: #fff;
+}
+.puzzle-go-btn:not(:disabled):hover { background: var(--primary-blue); filter: brightness(1.1); }
+.puzzle-go-btn[hidden] { display: none; }
+
+#solved-badge {
+  position: absolute;
+  right: -25px;
+  top: 50%;
+  transform: translateY(-50%);
+  font-size: 1.2rem;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.3s ease;
+}
+
+/* 5. GRID & GAMEPLAY */
+.grid-wrapper {
+  position: relative;
+}
+
+.star-battle-grid {
+  display: grid;
+  position: relative; /* anchors .tile-outline's absolute positioning */
+  user-select: none;
+  /* One finger draws instead of scrolling; two fingers zoom and pan. */
+  touch-action: pinch-zoom;
+}
+
+.cell {
+  font-size: calc(var(--cell-size) * 0.55);
+  width: var(--cell-size);
+  height: var(--cell-size);
+  border: var(--line-thin);
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  cursor: pointer;
+  /* box-sizing already set globally */
+  background-color: var(--cell-bg);
+  position: relative;
+  overflow: visible;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.star { color: var(--text-primary); font-weight: bold; pointer-events: none; }
+
+.dot {
+  /* A touch bigger than the textures' marks, so a dot never reads as part of
+     a texture -- but kept in the secondary gray, never the primary text color
+     the stars use: scanning for stars matters more than anything else here. */
+  width: calc(var(--cell-size) * 0.16);
+  height: calc(var(--cell-size) * 0.16);
+  background: var(--text-secondary);
+  border-radius: 50%;
+  pointer-events: none; /* also covers .cell .dot — no separate rule needed */
+  z-index: 5;
+}
+
+.cell--void {
+  border: 0;
+  background-color: var(--text-primary);
+  pointer-events: none;
+  cursor: default;
+}
+
+.region-svg {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+/* SVG region borders inherit currentColor so they respect dark mode */
+.region-svg path,
+.region-svg rect {
+  stroke: var(--text-primary);
+}
+
+/* Prototype: colored region-boundary outlines for hints (see
+   renderer.js's _buildRegionOutlineSvg/_applyRegionOutlines) -- the
+   KrazyDad-style "trace the region's own shape" alternative to filling
+   its cells. Same absolute full-board overlay as .region-svg above (and
+   appended as its later sibling, so it paints on top), reusing the exact
+   same --tile-outline-* colors as the "Tiles" family below so a given hue
+   always means the same thing everywhere in the UI. */
+.region-outline-svg {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  /* This svg's viewBox is intentionally sized to match .region-svg's own
+     (see _buildRegionOutlineSvg's VIEWBOX_STROKE), so its wider visual
+     stroke reaches past that viewBox's edge at the board's outer boundary.
+     Without this, an svg clips content to its own viewport by default, so
+     the board-edge case would show the stroke spilling to only ONE side of
+     the true border line (whichever side isn't clipped) instead of both --
+     same constant spill as every interior border gets. */
+  overflow: visible;
+}
+.region-outline-blue  { stroke: var(--tile-outline-blue); }
+.region-outline-brown { stroke: var(--tile-outline-brown); }
+.region-outline-cyan  { stroke: var(--tile-outline-cyan); }
+.region-outline-pink  { stroke: var(--tile-outline-pink); }
+/* Reuses the line-highlight amber token (not a new variable) so a row/
+   column outlined this way still means the same thing as the older
+   rectangular .line-highlight-amber band it replaces. */
+.region-outline-amber { stroke: var(--line-highlight-amber); }
+/* Semi-transparent so the black region/grid lines underneath stay visible
+   through the colored outline instead of getting fully painted over. */
+.region-outline-svg path { stroke-opacity: 0.6; }
+
+/* Cell state overlays. No !important needed — .cell sets background-color: white
+   at the same specificity, and these classes appear later in the cascade.
+
+   Priority (lowest to highest -- these are all plain background-color
+   rules at equal specificity, so for a cell carrying more than one class,
+   whichever is defined LAST here wins): cursor row/column band < error <
+   hint highlights < drag < the cursor's own cell. The row/column band
+   (.cell-hover-line, below) is opt-in decoration (setting-row-col-
+   highlight) that should never bury more important information -- it's
+   defined first/lowest specifically so a hint or error underneath it
+   still reads clearly. The cursor's own cell (.cell-hover-sync) is the
+   opposite: the one thing that should always stay visible regardless of
+   what else is going on in that cell, so it's defined last/highest. */
+/* The player's own cell colors (see _renderHighlights) sit BELOW everything
+   else here -- later rules win -- so errors, hints, drag and hover stay
+   readable on a colored cell. */
+.cell-hl-yellow { background-color: rgba(var(--hl-yellow), var(--hl-cell-alpha)); }
+.cell-hl-orange { background-color: rgba(var(--hl-orange), var(--hl-cell-alpha)); }
+.cell-hl-brown  { background-color: rgba(var(--hl-brown), var(--hl-cell-alpha)); }
+.cell-hl-sky    { background-color: rgba(var(--hl-sky), var(--hl-cell-alpha)); }
+.cell-hl-blue   { background-color: rgba(var(--hl-blue), var(--hl-cell-alpha)); }
+.cell-hl-gray   { background-color: rgba(var(--hl-gray), var(--hl-cell-alpha)); }
+.cell-hl-green  { background-color: rgba(var(--hl-green), var(--hl-cell-alpha)); }
+.cell-hl-red    { background-color: rgba(var(--hl-red), var(--hl-cell-alpha)); }
+.cell-hl-purple { background-color: rgba(var(--hl-purple), var(--hl-cell-alpha)); }
+
+/* Textures (palette row 2) are a second kind of mark, independent of the
+   cell colors and drawn over them when a cell has both. The same patterns
+   draw on the palette's texture buttons, so both read them from these
+   variables.
+
+   Every pattern is built from a tile that divides the cell exactly (a whole
+   number of tiles per --cell-size) and starts at the cell's outer edge
+   (background-origin: border-box below), so the pattern lines up from one
+   cell into the next and a block of marked cells reads as one continuous
+   texture. Diagonals are drawn corner to corner in a square tile, which
+   continues across tile edges. */
+/* Not dots: a texture that looks like the player's dots (small round marks)
+   would read as notes about those cells being dots. */
+.cell-tx-triangles, .hl-tex-triangles {
+  --tex-img: linear-gradient(135deg, transparent 50%, var(--hl-ink) 50%);
+  --tex-size: calc(var(--cell-size) / 4) calc(var(--cell-size) / 4);
+}
+.cell-tx-stripes, .hl-tex-stripes {
+  --tex-img: linear-gradient(45deg, transparent calc(50% - 0.8px), var(--hl-ink) calc(50% - 0.8px) calc(50% + 0.8px), transparent calc(50% + 0.8px));
+  --tex-size: calc(var(--cell-size) / 4) calc(var(--cell-size) / 4);
+}
+.cell-tx-hatch, .hl-tex-hatch {
+  --tex-img: linear-gradient(45deg, transparent calc(50% - 0.7px), var(--hl-ink) calc(50% - 0.7px) calc(50% + 0.7px), transparent calc(50% + 0.7px)),
+             linear-gradient(135deg, transparent calc(50% - 0.7px), var(--hl-ink) calc(50% - 0.7px) calc(50% + 0.7px), transparent calc(50% + 0.7px));
+  --tex-size: calc(var(--cell-size) / 4) calc(var(--cell-size) / 4);
+}
+.cell-tx-bars, .hl-tex-bars {
+  --tex-img: linear-gradient(to bottom, transparent calc(50% - 1px), var(--hl-ink) calc(50% - 1px) calc(50% + 1px), transparent calc(50% + 1px));
+  --tex-size: calc(var(--cell-size) / 6) calc(var(--cell-size) / 6);
+}
+.cell-tx-checker, .hl-tex-checker {
+  --tex-img: conic-gradient(var(--hl-ink) 25%, transparent 0 50%, var(--hl-ink) 0 75%, transparent 0);
+  --tex-size: calc(var(--cell-size) / 2) calc(var(--cell-size) / 2);
+}
+.cell-tx-grid, .hl-tex-grid {
+  --tex-img: linear-gradient(var(--hl-ink) 1px, transparent 1px),
+             linear-gradient(90deg, var(--hl-ink) 1px, transparent 1px);
+  --tex-size: calc(var(--cell-size) / 4) calc(var(--cell-size) / 4);
+}
+.cell-tx-slashes, .hl-tex-slashes {
+  --tex-img: linear-gradient(135deg, transparent calc(50% - 0.8px), var(--hl-ink) calc(50% - 0.8px) calc(50% + 0.8px), transparent calc(50% + 0.8px));
+  --tex-size: calc(var(--cell-size) / 4) calc(var(--cell-size) / 4);
+}
+.cell-tx-pillars, .hl-tex-pillars {
+  --tex-img: linear-gradient(to right, transparent calc(50% - 1px), var(--hl-ink) calc(50% - 1px) calc(50% + 1px), transparent calc(50% + 1px));
+  --tex-size: calc(var(--cell-size) / 6) calc(var(--cell-size) / 6);
+}
+.cell-tx-rings, .hl-tex-rings {
+  --tex-img: radial-gradient(circle at 50% 50%, transparent calc(var(--cell-size) / 14), var(--hl-ink) calc(var(--cell-size) / 14) calc(var(--cell-size) / 14 + 1.3px), transparent calc(var(--cell-size) / 14 + 1.3px));
+  --tex-size: calc(var(--cell-size) / 3) calc(var(--cell-size) / 3);
+}
+[class*="cell-tx-"] {
+  background-image: var(--tex-img);
+  background-size: var(--tex-size);
+  background-origin: border-box;
+}
+
+.cell-hover-line { background-color: var(--highlight-hover-line-bg); }
+
+.error-cell          { background-color: var(--highlight-error-bg); }
+
+.error-cell .star { color: var(--highlight-error-star); }
+
+/* Hint highlights — same cascade fix as above */
+.hint-source-blue  { background-color: var(--highlight-hint-blue-bg); }
+/* Extra SOURCE shades, cycled per group when a hint highlights several
+   disjoint groups at once -- see HINT_SOURCE_VARIANTS in constants.js. */
+.hint-source-brown { background-color: var(--highlight-hint-brown-bg); }
+.hint-source-cyan   { background-color: var(--highlight-hint-cyan-bg); }
+.hint-source-pink   { background-color: var(--highlight-hint-pink-bg); }
+.hint-error-red    {
+  background-color: var(--highlight-hint-red-bg);
+  outline: 2px solid var(--highlight-hint-red-out);
+  outline-offset: -2px;
+}
+/* A colorblind player reported being unable to tell this apart from
+   .error-cell's OWN red (the live rule-violation highlight, always on
+   regardless of hints) -- hitting Hint while an error already shows just
+   re-marks the same cells in a second, barely-distinguishable red. The
+   "X" badge is the real fix: a shape, not a hue, so it reads as "the
+   hint is about this cell" no matter how red-vs-red renders for that
+   player. --text-primary (not a red) so it never itself depends on red
+   perception -- just shape + contrast against the highlight tint
+   beneath it. Positioned absolute/corner (not a flex child) so it never
+   competes with a centered star/dot glyph in the same cell. */
+.hint-error-red::after {
+  content: '✕';
+  position: absolute;
+  top: 1px;
+  right: 3px;
+  font-size: calc(var(--cell-size) * 0.32);
+  line-height: 1;
+  font-weight: bold;
+  color: var(--text-primary);
+  pointer-events: none;
+}
+/* Same blue as .hint-source-blue, deliberately: a forced-star cell is
+   part of the same region a hint's other highlighted cells belong to
+   (rules exclude it from their own `highlights` list since it plays a
+   different role, but visually it reads much more clearly as "part of
+   this region, AND it's the star" than as a plain white cell floating
+   next to a blue-highlighted region). The green star below is drawn on
+   top of this via ::before -- see that rule's own comment for why a
+   flat background-color here can't also carry the star shape. */
+.hint-target-green { background-color: var(--highlight-hint-blue-bg); }
+
+/* The highlight itself is star-shaped, not a square fill -- "this empty
+   cell will be a star" as a shape, not only a hue, same accessibility
+   rationale as the error-hint's X badge above and the same technique
+   .hint-target-yellow already uses (its highlight is a circle, not a
+   square, via background-image/background-size rather than a flat
+   background-color). A separate ::before (not .hint-target-green itself)
+   carries the color/shape so clip-path only clips this overlay -- clipping
+   the cell div directly would also clip its own border/grid-lines, which
+   still need to render as a normal square regardless of this highlight.
+   Solid/near-opaque (unlike the other translucent highlight-bg colors),
+   not just a different hue, so it reads as clean green rather than
+   blending into a blue-green wash on top of the blue background above. */
+.hint-target-green::before {
+  content: '';
+  position: absolute;
+  inset: 6%;
+  background-color: var(--highlight-hint-green-bg);
+  clip-path: polygon(
+    50% 0%, 61% 35%, 98% 35%, 68% 57%, 79% 91%,
+    50% 70%, 21% 91%, 32% 57%, 2% 35%, 39% 35%
+  );
+  pointer-events: none;
+}
+.hint-target-yellow {
+  /* Use background-image so background-color can still show through beneath it */
+  background-image: radial-gradient(circle, var(--highlight-hint-yellow) 70%, transparent 71%);
+  background-size: 75% 75%;
+  background-position: center;
+  background-repeat: no-repeat;
+}
+
+/* Drag highlight uses background-color only, so hint-target-yellow's
+   background-image (the circle) composites on top of it naturally. */
+.cell-drag-highlight { background-color: var(--highlight-drag-bg); }
+
+/* Same look as .cell-drag-highlight, but a separate class: the auto-fill-
+   dots flash -- rules.js's _autoFillDots (placing a star adds dots) and
+   _removeStarAsReason (removing a star retracts dots it alone justified)
+   -- is applied and removed on its own timer that must survive
+   clearDragHighlights()' unconditional wipe on pointerup (input.js) --
+   that wipe runs in the very same synchronous flow that can trigger this
+   flash (a star placement/removal, committed on pointerup, changes other
+   cells before that same handler's cleanup step runs), so sharing
+   .cell-drag-highlight would get the flash removed before the browser
+   ever paints it. */
+.cell-autodot-flash { background-color: var(--highlight-drag-bg); }
+
+/* Cross-board hover sync — only applied via JS on pointer:fine (desktop)
+   devices. Defined last/highest of this group (see the priority comment
+   above .cell-hover-line) so the cursor's own cell reads clearly even
+   over a hint or error highlight. */
+.cell-hover-sync { background-color: var(--highlight-hover-sync-bg); }
+
+/* "Tiles" rule family (multi-star-rules-experiment): a colored box
+   outlining the 2x2 area a "tile" hint is talking about -- see
+   solver-rules-multi-tiles.js's Tiles section and applyHintUI's
+   _applyTileOutlines. Positioned with `position: absolute` (top/left set
+   inline by JS, in cell-size units) rather than as a grid item -- an
+   item placed into .star-battle-grid via an explicit grid-row/
+   grid-column claims that cell of the grid's auto-placement algorithm
+   BEFORE the 81 auto-placed cell divs get laid out, which visibly
+   corrupts their positions (confirmed empirically: cells after the
+   outline's claimed area silently shift over/wrap). Absolute positioning
+   sidesteps grid placement entirely -- pure decoration, no layout
+   interaction. Inset via margin (not a full-bleed border) so two
+   outlines on adjacent tiles never look like they're touching or merging
+   into one shape, and the border alone (no fill) never obscures the
+   star/dot glyph inside a cell. */
+/* Shrunken tile outline (region / single-line tiles): an inset shape hugging
+   just the tile's own cells -- see renderer.js _applyTileShape. Same look as
+   the 2x2 .tile-outline box (thin colored border, 10% inset, above dots). */
+.tile-shape {
+  position: absolute;
+  overflow: visible;
+  pointer-events: none;
+  z-index: 6;
+}
+.tile-shape path {
+  fill: none;
+  vector-effect: non-scaling-stroke;
+  stroke-width: max(2px, calc(var(--cell-size) * 0.05));
+  stroke-linejoin: round;
+}
+.tile-shape-blue path  { stroke: var(--tile-outline-blue); }
+.tile-shape-brown path { stroke: var(--tile-outline-brown); }
+.tile-shape-cyan path  { stroke: var(--tile-outline-cyan); }
+.tile-shape-pink path  { stroke: var(--tile-outline-pink); }
+
+.tile-outline {
+  position: absolute;
+  /* Inset 10% of a cell-size on all four sides: JS sets top/left already
+     shifted by that same amount, so width/height just need to be 20%
+     (2 x 10%) smaller than the full 2-cell span for the result to be
+     symmetric and centered -- see _applyTileOutlines' comment. */
+  width: calc(var(--cell-size) * 1.8);
+  height: calc(var(--cell-size) * 1.8);
+  pointer-events: none;
+  box-sizing: border-box;
+  border: max(2px, calc(var(--cell-size) * 0.05)) solid transparent;
+  border-radius: calc(var(--cell-size) * 0.12);
+  z-index: 6; /* above .dot's z-index: 5 */
+}
+.tile-outline-blue   { border-color: var(--tile-outline-blue); }
+.tile-outline-brown { border-color: var(--tile-outline-brown); }
+.tile-outline-cyan   { border-color: var(--tile-outline-cyan); }
+.tile-outline-pink   { border-color: var(--tile-outline-pink); }
+
+/* Drag takes priority over hover sync/row-col-line when both are present */
+.cell-drag-highlight.cell-hover-sync { background-color: var(--highlight-drag-bg); }
+.cell-drag-highlight.cell-hover-line { background-color: var(--highlight-drag-bg); }
+.cell-autodot-flash.cell-hover-sync { background-color: var(--highlight-drag-bg); }
+.cell-autodot-flash.cell-hover-line { background-color: var(--highlight-drag-bg); }
+
+/* In color mode the cursor's cell and the cells being dragged over show a
+   lighter tint of the SELECTED color instead of the usual teal/orange, and
+   win over a cell's own existing color (that's the point of the preview).
+   --hl-active is set from JS (_selectHighlight). A drag that will ERASE
+   (.hl-erasing) keeps the neutral drag color, since previewing the color
+   there would be misleading (the hover rule steps aside too, so the drag
+   color shows). (0,3,1) beats the (0,2,0) combined rules above. */
+body.highlight-mode:not(.hl-erasing) .cell-hover-sync,
+body.highlight-mode:not(.hl-erasing) .cell-drag-highlight {
+  background-color: rgba(var(--hl-active), var(--hl-cursor-alpha));
+}
+
+/* 5b. AXIS LABELS */
+
+/* When labels are on, .grid-wrapper becomes a CSS grid. The grid-template-columns
+   and grid-template-rows are set via inline style in JS (where this.n is known).
+   Layout: col 1 = row-label gutter, cols 2..N+1 = board columns
+            row 1 = col-label gutter, rows 2..N+1 = board rows */
+.grid-wrapper--labeled {
+  display: grid;
+  /* The row-label gutter on the left shifts the board rightward by --cell-size,
+     so pull the whole wrapper left by half that amount to re-center visually.
+     The col-label gutter on top has no effect on horizontal centering. */
+  margin-left: calc(var(--cell-size) * -0.5);
+}
+
+/* The inner wrapper carries position:relative so the SVG overlay works correctly */
+.axis-board-inner {
+  position: relative;
+  grid-column: 2;
+}
+
+.axis-label {
+  font-size: calc(var(--cell-size) * 0.28);
+  font-weight: 600;
+  color: var(--text-secondary);
+  width: var(--cell-size);
+  height: var(--cell-size);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  align-self: center;
+  justify-self: center;
+  user-select: none;
+  pointer-events: none;
+  line-height: 1;
+}
+
+/* 6. CONTROLS */
+/* Wraps the control bar and the cell-color palette so they can stick
+   together. Plain stacking by default; pinned to the top of the screen by
+   the "Floating" button placement (body.floating-controls). The opaque
+   background keeps boards from showing through as they scroll underneath,
+   and the margins are trimmed so the pinned bar doesn't waste screen. */
+.top-bar {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  width: 100%;
+}
+body.floating-controls .top-bar {
+  position: sticky;
+  top: 0;
+  z-index: 50; /* above the boards' own stacking (<=6), below modals */
+  background: var(--bg-white);
+  padding-bottom: 6px;
+  margin-bottom: 8px;
+}
+body.floating-controls #controls { margin-block: 8px; }
+body.floating-controls .highlight-palette { margin-bottom: 8px; }
+
+#controls {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  max-width: 800px;
+  margin-block: 20px;
+}
+
+/* Cell-color palette (opt-in "Cell colors" setting): a "Dots & stars" mode
+   button plus one swatch per color; the pressed one is the active mode. */
+.highlight-palette {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 14px;
+}
+.highlight-palette[hidden] { display: none; }
+.hl-btn, .hl-toggle-btn {
+  cursor: pointer;
+  border: 2px solid var(--border-strong);
+  background: var(--bg-white);
+  color: var(--text-primary);
+}
+.hl-btn--none, .hl-toggle-btn {
+  padding: 6px 12px;
+  border-radius: 16px;
+  font-size: 0.9rem;
+}
+.hl-swatch {
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  padding: 0;
+}
+.hl-btn[aria-pressed="true"],
+.hl-tex-btn[aria-pressed="true"] {
+  border-color: var(--primary-blue);
+  box-shadow: 0 0 0 2px var(--primary-blue);
+}
+/* The :not(:disabled) matches the global `button:not(:disabled):hover` rule
+   (style.css, near the top): without it that rule's gray wins over these
+   backgrounds -- and on touch screens :hover sticks after a tap, so the
+   picked swatch stayed gray. */
+.hl-btn--none[aria-pressed="true"]:not(:disabled) { background: var(--primary-blue-active-bg); }
+.hl-toggle-btn { margin-left: 6px; }
+.hl-swatch.hl-swatch-yellow:not(:disabled) { background: rgb(var(--hl-yellow)); }
+.hl-swatch.hl-swatch-orange:not(:disabled) { background: rgb(var(--hl-orange)); }
+.hl-swatch.hl-swatch-brown:not(:disabled)  { background: rgb(var(--hl-brown)); }
+.hl-swatch.hl-swatch-sky:not(:disabled)    { background: rgb(var(--hl-sky)); }
+.hl-swatch.hl-swatch-blue:not(:disabled)   { background: rgb(var(--hl-blue)); }
+.hl-swatch.hl-swatch-gray:not(:disabled)   { background: rgb(var(--hl-gray)); }
+.hl-swatch.hl-swatch-green:not(:disabled)  { background: rgb(var(--hl-green)); }
+.hl-swatch.hl-swatch-red:not(:disabled)    { background: rgb(var(--hl-red)); }
+.hl-swatch.hl-swatch-purple:not(:disabled) { background: rgb(var(--hl-purple)); }
+
+/* Row 2: texture buttons, drawn in neutral ink on the page background (the
+   :not(:disabled):hover variant outranks the global button hover rule). */
+.hl-row-break { flex-basis: 100%; height: 0; }
+.hl-tex-btn {
+  --cell-size: 32px; /* the patterns tile in units of a cell */
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border-radius: 6px;
+  cursor: pointer;
+  border: 2px solid var(--border-strong);
+}
+.hl-tex-btn:not(:disabled),
+.hl-tex-btn:not(:disabled):hover {
+  background-color: var(--bg-white);
+  background-image: var(--tex-img, none);
+  background-size: var(--tex-size, auto);
+  background-origin: border-box;
+}
+
+/* Phones: lay the palette out as a compact grid -- the "Dots & stars" mode
+   and "Hide marks" buttons on one row, then the nine colors and the nine
+   textures as two aligned rows of nine (the flex-wrap layout above takes
+   four ragged rows on a 375px screen). `order` puts the two wide buttons
+   first without changing the DOM order the keyboard follows. */
+@media (max-width: 600px) {
+  .highlight-palette:not([hidden]) {
+    display: grid;
+    grid-template-columns: repeat(9, 1fr);
+    gap: 8px 4px;
+    width: 100%;
+    max-width: 360px;
+    margin: 0 auto 10px;
+    padding: 0 6px;
+    box-sizing: border-box;
+  }
+  .highlight-palette .hl-row-break { display: none; }
+  .highlight-palette .hl-btn--none { order: 0; grid-column: 1 / span 4; justify-self: start; }
+  .highlight-palette .hl-toggle-btn { order: 1; grid-column: 6 / span 4; justify-self: end; margin-left: 0; }
+  .highlight-palette .hl-swatch { order: 2; }
+  .highlight-palette .hl-tex-btn { order: 3; }
+  .highlight-palette .hl-btn--none,
+  .highlight-palette .hl-toggle-btn { padding: 5px 12px; font-size: 0.85rem; }
+  /* The buttons shrink to their column (up to 32px) and stay square/round. */
+  .highlight-palette .hl-swatch,
+  .highlight-palette .hl-tex-btn {
+    width: min(32px, 100%);
+    height: auto;
+    aspect-ratio: 1;
+    justify-self: center;
+  }
+}
+
+/* Duplicate control bar at the bottom of the page -- off by default,
+   shown by the "Top & bottom" button placement (see _applyControlsPlacement
+   in renderer.js) for puzzles whose boards are tall enough to scroll the
+   top bar out of view. Shares its non-display layout with #controls;
+   `display` itself is gated on body.show-bottom-controls below (and
+   again, at higher specificity via source order, in the mobile block)
+   so it stays hidden until the setting is turned on. */
+#controls-bottom {
+  justify-content: center;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  max-width: 800px;
+  margin-block: 20px;
+}
+
+/* The bottom palette (when the Cell colors setting is on too) sits just
+   above the bottom bar; its [hidden] attribute is managed in JS. */
+#highlight-palette-bottom { margin: 20px auto 0; }
+
+.bottom-controls { display: none; }
+body.show-bottom-controls .bottom-controls { display: flex; }
+
+/* 7. TOASTS & FEEDBACK */
+#toast {
+  position: fixed;
+  bottom: 30px;
+  left: 50%;
+  transform: translateX(-50%);
+
+  /* Critical for mobile wrapping */
+  width: 90%;
+  max-width: 500px;
+  white-space: normal;
+  text-align: center;
+  line-height: 1.4;
+
+  color: white;
+  padding: 12px 20px;
+  border-radius: 25px;
+  z-index: 3000; /* Above modals */
+
+  transition: opacity 0.3s, transform 0.3s;
+}
+
+.toast-hidden {
+  opacity: 0;
+  transform: translate(-50%, -20px) !important;
+  pointer-events: none;
+}
+
+/* toast-info and toast-hint are identical — combined into one rule */
+.toast-info,
+.toast-hint    { background-color: var(--primary-blue); }
+.toast-success { background-color: var(--color-solved); }
+.toast-error   { background-color: var(--color-error); }
+
+.toast-win {
+  background-color: var(--color-win);
+  border: 2px solid #ffd700;
+  /* Only transition opacity — animation handles transform */
+  transition: opacity 0.3s;
+  animation: win-pulse 2s infinite;
+}
+
+.toast-action-btn {
+  margin-left: 12px;
+  padding: 4px 12px;
+  border-radius: 14px;
+  border: 1px solid rgba(255, 255, 255, 0.75);
+  background: rgba(255, 255, 255, 0.2);
+  color: #fff;
+  font-weight: 700;
+  font-size: 0.9em;
+  cursor: pointer;
+}
+.toast-action-btn:hover {
+  background: rgba(255, 255, 255, 0.35);
+}
+
+@keyframes win-pulse {
+  0%, 100% { transform: translateX(-50%) scale(1); }
+  50%       { transform: translateX(-50%) scale(1.05); }
+}
+
+/* 8. RESPONSIVE DESIGN */
+@media (min-width: 900px) {
+  /* --cell-size is NOT set here. At this breakpoint, boards wrap into a
+     row-by-row grid (not a single stacked column -- see #boards-wrapper
+     below), and how many fit per row depends on this puzzle's actual N
+     and board count against the ACTUAL available box, not a fixed vw/vh
+     guess -- something CSS alone can't measure. So sizing is handed to
+     _recomputeBoardLayout (renderer.js), which measures the real space
+     (boards-wrapper's own position and width, window height, the actual
+     rendered control-bar heights) via getBoundingClientRect(), tries
+     every plausible boards-per-row from 1 to board-count, and sets
+     --cell-size as a plain px value directly on the root element --
+     which as an inline style always wins over any rule here regardless
+     of media query, so this block doesn't fight it. It also recomputes
+     on resize and clears its override below this breakpoint, handing
+     control back to :root's/max-width:600px's own formulas. See that
+     function's comment for the full algorithm. */
+  #boards-wrapper {
+    flex-direction: row;
+    flex-wrap: wrap;          /* boards flow into a grid, not a single scrolling line */
+    justify-content: safe center;
+    align-items: flex-start;  /* rows align to top, not stretched */
+    gap: 32px 40px;           /* row-gap col-gap */
+    overflow: visible;        /* no horizontal scroll needed — boards wrap instead */
+    padding: 4px 12px 16px;
+  }
+  #boards-wrapper .board-container {
+    flex: none;
+  }
+}
+
+@media (max-width: 600px) {
+  :root {
+    /* Divide by (grid-n + 1) to account for the row-label column, which is
+       one cell-size wide and makes the labeled grid (N+1) cells across.
+       min() against a height-based size too (same reasoning as the wider
+       breakpoints above) -- 370px approximates this breakpoint's own,
+       taller, wrapped header/controls chrome (measured ~320px) plus some
+       bottom breathing room.
+       Floor is 20px, not the 28px used elsewhere -- deliberately: at N=8
+       or so 28px never binds anyway (85vw/(n+1) is already well above
+       it), but for a large board (14x14+) on a genuinely narrow phone,
+       28px was BIGGER than what 85vw/(n+1) computes, so the floor -- not
+       the viewport -- was what forced the board wider than the screen,
+       requiring horizontal scroll (see #boards-wrapper's overflow-x
+       below). Lowering it lets the width term do its job and actually
+       shrink to fit instead of being overridden back up. 20px is still
+       enough to tap individual cells; puzzles too large even for that
+       (17x17+, "desktop only" per their own book description) still fall
+       back to scrolling, which is fine -- they're not the common case
+       this is fixing.
+       Not divided by board count -- see the same reasoning on :root's
+       own --cell-size above (this block only overrides the floor/cap and
+       the two breakpoint-specific constants, same formula shape otherwise). */
+    --cell-size: clamp(20px, min(
+      calc(85vw / (var(--grid-n) + 1)),
+      calc((100vh - 370px) / (var(--grid-n) + 1))
+    ), 65px);
+  }
+
+  /* A board too wide for the phone widens the page, so pinching out shows
+     all of it and two fingers pan it, wherever they land. (A scrolling box
+     here couldn't be moved from the board, where one finger draws and two
+     move only the page.) The margins are the gutters beside such a board;
+     padding-block-end leaves room below it to swipe with one finger. */
+  #boards-wrapper {
+    padding-block-end: 32px;
+  }
+  #boards-wrapper > .board-container {
+    margin-inline: 16px;
+  }
+
+  .menu-container {
+    flex-direction: column;
+    gap: 15px;
+  }
+  /* The top row now always holds book/timer/settings/help together (the
+     timer used to be its own .menu-group, which meant enabling it inserted
+     a whole extra stacked row instead of just widening this one). Tighten
+     things up a bit so all four fit comfortably on narrow phones whether
+     or not the timer is showing. */
+  .menu-group--top {
+    gap: 8px;
+    flex-wrap: wrap;
+    justify-content: center;
+  }
+  #book-picker-btn {
+    max-width: 130px;
+  }
+  #timer-container .timer-display {
+    padding: 5px 10px;
+    font-size: 1rem;
+    min-width: 56px;
+  }
+  .step-btn {
+    padding: 12px 20px; /* Larger hit targets for mobile */
+  }
+  #controls, #controls-bottom {
+    grid-template-columns: repeat(6, 1fr);
+    gap: 8px;
+  }
+  #controls { display: grid; }
+  /* Same specificity as the unconditional show rule above, but declared
+     later -- wins at this breakpoint so the bottom bar grids instead of
+     flexing when the setting is on. See #controls-bottom's own comment. */
+  body.show-bottom-controls .bottom-controls { display: grid; }
+
+  /* Row 1: board state actions */
+  .ctrl-undo { grid-column: span 2; }
+  .ctrl-redo { grid-column: span 2; }
+  .ctrl-reset { grid-column: span 2; }
+
+  /* Row 2: help and checking tools */
+  .ctrl-check { grid-column: span 3; }
+  .ctrl-hint  { grid-column: span 3; }
+
+  /* Shorter label on mobile */
+  .ctrl-check { font-size: 0; }
+  .ctrl-check::after {
+    content: attr(data-mobile-label);
+    font-size: var(--btn-font-size);
+  }
+}
+
+.step-btn:active { background: var(--border-input); }
+
+/* 9. MODAL */
+.modal-overlay {
+  position: fixed;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.5);
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  z-index: 2000;
+  transition: opacity 0.2s, visibility 0s;
+}
+
+.modal-hidden {
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transition: opacity 0.2s, visibility 0s linear 0.2s;
+}
+
+/* Base modal. Use .modal-box--wide for browse/book-picker modals. */
+.modal-box {
+  background: var(--bg-white);
+  border-radius: 8px;
+  box-shadow: 0 8px 32px rgba(0,0,0,0.25);
+  max-width: 480px;
+  width: 90%;
+  max-height: 80vh;
+  overflow-y: auto;
+}
+
+/* Focus moves to the dialog itself when it opens; it isn't a control. */
+.modal-box:focus { outline: none; }
+
+.modal-box--wide {
+  max-width: 560px;
+  width: 94%;
+  max-height: 85vh;
+}
+
+.modal-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 16px 20px;
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.modal-header h2 {
+  margin: 0;
+  font-size: 1.2rem;
+}
+
+.modal-header button {
+  background: none;
+  border: none;
+  font-size: 1.2rem;
+  cursor: pointer;
+  padding: 4px 8px;
+  color: var(--text-secondary);
+}
+
+.modal-header button:not(:disabled):hover {
+  color: var(--text-primary);
+  background: var(--bg-light);
+  border-radius: 4px;
+}
+
+.modal-body {
+  padding: 16px 20px;
+  line-height: 1.6;
+}
+
+.modal-body h3 { margin: 16px 0 8px; }
+.modal-body ul { margin: 8px 0; padding-left: 20px; }
+.modal-body li { margin-bottom: 6px; }
+
+.modal-action-row {
+  display: flex;
+  gap: 10px;
+  justify-content: flex-end;
+  margin-top: 16px;
+}
+
+.changelog-entry + .changelog-entry {
+  margin-top: 20px;
+  padding-top: 4px;
+  border-top: 1px solid var(--border-subtle);
+}
+.changelog-entry h3 { margin-top: 12px; }
+.changelog-entry p { margin: 8px 0; }
+
+.modal-footer-note {
+  margin-top: 16px;
+  font-size: 0.9rem;
+  color: var(--text-secondary);
+}
+
+/* 10. BROWSE MODAL */
+.browse-modal-body { padding: 12px 16px 20px; }
+
+.browse-toolbar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 12px;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.browse-legend {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 0.82rem;
+  color: var(--text-secondary);
+}
+
+.legend-dot {
+  display: inline-block;
+  width: 12px;
+  height: 12px;
+  border-radius: 3px;
+  vertical-align: middle;
+  margin-right: 2px;
+}
+
+.legend-solved     { background: var(--color-solved); }
+.legend-in-progress { background: var(--color-progress); }
+.legend-current    { background: var(--primary-blue); }
+.legend-unsolved   { background: var(--border-light); border: 1px solid var(--border-strong); }
+
+.browse-jump-btn {
+  font-size: 0.82rem;
+  padding: 5px 10px;
+  white-space: nowrap;
+}
+
+#browse-jumps[hidden] { display: none; }
+
+.browse-jumps {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 10px;
+}
+
+.browse-jump-pill {
+  font-size: 0.78rem;
+  font-weight: 600;
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: var(--bg-white);
+  border: 1px solid var(--border-input);
+  color: var(--text-primary);
+  cursor: pointer;
+}
+
+.browse-jump-pill:not(:disabled):hover {
+  border-color: var(--primary-blue);
+  color: var(--primary-blue);
+  background: var(--primary-blue-hover-bg);
+}
+
+.browse-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(44px, 1fr));
+  gap: 6px;
+  max-height: 55vh;
+  overflow-y: auto;
+  padding: 2px; /* room for focus rings */
+}
+
+.browse-tile {
+  aspect-ratio: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 0.78rem;
+  font-weight: bold;
+  border-radius: 6px;
+  cursor: pointer;
+  border: 2px solid transparent;
+  transition: transform 0.1s, box-shadow 0.1s;
+  background: var(--border-light);
+  color: var(--text-primary);
+  padding: 0;
+  min-width: 0;
+}
+
+.browse-tile:not(:disabled):hover {
+  box-shadow: 0 2px 8px rgba(0,0,0,0.18), inset 0 0 0 2px rgba(0,0,0,0.15);
+  background: var(--border-strong);
+}
+
+.browse-tile.bt-solved { background: var(--color-solved); color: white; }
+.browse-tile.bt-solved:not(:disabled):hover { background: var(--color-solved-dark); }
+
+.browse-tile.bt-in-progress { background: var(--color-progress); color: #3a2a00; }
+.browse-tile.bt-in-progress:not(:disabled):hover { background: var(--color-progress-dark); }
+
+.browse-tile.bt-current {
+  border-color: var(--primary-blue);
+  box-shadow: 0 0 0 2px var(--primary-blue);
+}
+
+.browse-tier-header {
+  grid-column: 1 / -1;
+  font-size: 0.75rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.6px;
+  color: var(--text-secondary);
+  padding: 8px 2px 2px;
+  border-bottom: 1px solid var(--border-light);
+  margin-bottom: 2px;
+}
+
+/* 11. BOOK PICKER */
+#category-select { display: none; } /* Hidden; kept for JS compatibility */
+
+#book-picker-btn {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.95rem;
+  padding: 8px 14px;
+  background: var(--bg-card);
+  border: 2px solid var(--border-input);
+  border-radius: 6px;
+  color: var(--text-primary);
+  /* cursor: pointer already set globally on button */
+  transition: border-color 0.15s, background 0.15s;
+  max-width: 180px;
+}
+#book-picker-btn:not(:disabled):hover {
+  border-color: var(--primary-blue);
+  background: var(--primary-blue-hover-bg);
+}
+
+#book-picker-btn .bpb-label {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  overflow: hidden;
+}
+#book-picker-btn .bpb-eyebrow {
+  font-size: 0.5625rem; /* was 9px */
+  text-transform: uppercase;
+  letter-spacing: 0.8px;
+  color: var(--text-muted);
+  line-height: 1;
+}
+#book-picker-btn .bpb-name {
+  font-weight: 700;
+  font-size: 0.9rem;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 130px;
+}
+#book-picker-btn .bpb-stars-badge {
+  font-size: 0.75rem;
+  color: #f59e0b;
+  font-weight: bold;
+  letter-spacing: -1px;
+  background: var(--bg-light);
+  padding: 2px 6px;
+  border-radius: 4px;
+  border: 1px solid var(--border-light);
+  line-height: 1;
+}
+#book-picker-btn .bpb-chevron { color: #aaa; font-size: 0.7rem; flex-shrink: 0; }
+
+#bp-modal-body { padding-bottom: 24px; }
+
+.bp-groups {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+  gap: 12px;
+}
+
+.bp-group-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 18px 10px 14px;
+  border: 2px solid var(--border-light);
+  border-radius: 10px;
+  /* cursor: pointer already set globally on button */
+  background: var(--bg-card);
+  transition: border-color 0.15s, background 0.15s, transform 0.1s;
+  text-align: center;
+  position: relative;
+}
+.bp-group-card:not(:disabled):hover {
+  border-color: var(--primary-blue);
+  background: var(--primary-blue-hover-bg);
+  transform: translateY(-2px);
+}
+.bp-group-card.bp-active {
+  border-color: var(--primary-blue);
+  background: var(--primary-blue-active-bg);
+}
+.bp-group-card .bp-card-stars-badge {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  font-size: 0.7rem;
+  color: #f59e0b;
+  font-weight: bold;
+  letter-spacing: -1px;
+  background: var(--bg-white);
+  padding: 1px 5px;
+  border-radius: 4px;
+  border: 1px solid var(--border-light);
+  line-height: 1;
+}
+.bp-group-card .bp-icon       { font-size: 1.6rem; line-height: 1; }
+.bp-group-card .bp-group-name { font-weight: 700; font-size: 0.88rem; }
+.bp-group-card .bp-group-sub  { font-size: 0.72rem; color: var(--text-subtle); }
+.bp-group-card .bp-group-desc {
+  font-size: 0.7rem;
+  color: var(--text-secondary);
+  font-weight: 400;
+  line-height: 1.3;
+  margin-top: 2px;
+}
+
+.bp-group-desc-header {
+  font-size: 0.85rem;
+  color: var(--text-secondary);
+  margin: 0 0 10px;
+}
+
+.bp-back-btn {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  background: none;
+  border: none;
+  font-size: 0.85rem;
+  color: var(--primary-blue);
+  /* cursor: pointer already set globally on button */
+  padding: 0 0 12px;
+  font-weight: 600;
+}
+.bp-back-btn:not(:disabled):hover { text-decoration: underline; background: none; }
+
+.bp-drill-title { font-weight: 700; font-size: 1rem; margin-bottom: 12px; }
+
+.bp-diff-list { display: flex; flex-direction: column; gap: 8px; }
+
+.bp-diff-btn {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 12px 16px;
+  border: 2px solid var(--border-light);
+  border-radius: 8px;
+  background: var(--bg-card);
+  font-size: 0.95rem;
+  font-weight: 600;
+  /* cursor: pointer already set globally on button */
+  transition: border-color 0.15s, background 0.15s;
+  text-align: left;
+}
+.bp-diff-btn:not(:disabled):hover {
+  border-color: var(--primary-blue);
+  background: var(--primary-blue-hover-bg);
+}
+.bp-diff-btn.bp-selected {
+  border-color: var(--primary-blue);
+  background: var(--primary-blue-active-bg);
+  color: var(--primary-blue);
+}
+.bp-diff-btn .bp-diff-label {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+}
+.bp-diff-btn .bp-diff-name { font-weight: 600; display: flex; align-items: center; gap: 6px; }
+.bp-diff-stars-badge {
+  font-size: 0.75rem;
+  color: #f59e0b;
+  font-weight: bold;
+  letter-spacing: -1px;
+  background: var(--bg-white);
+  padding: 1px 5px;
+  border-radius: 4px;
+  border: 1px solid var(--border-light);
+  line-height: 1;
+}
+.bp-diff-btn .bp-diff-desc {
+  font-size: 0.78rem;
+  font-weight: 400;
+  color: var(--text-secondary);
+  line-height: 1.3;
+}
+.bp-diff-btn.bp-selected .bp-diff-desc { color: var(--primary-blue); opacity: 0.8; }
+.bp-diff-btn .bp-diff-arrow          { color: var(--border-strong); font-size: 0.8rem; flex-shrink: 0; }
+.bp-diff-btn.bp-selected .bp-diff-arrow { color: var(--primary-blue); }
+
+/* 12. HEADER BUTTONS */
+.settings-btn, .help-btn {
+  background: var(--bg-light);
+  border: 1px solid var(--border-light);
+  color: var(--text-secondary);
+  line-height: 1;
+  border-radius: 50%;
+  transition: background 0.15s, color 0.15s, border-color 0.15s;
+}
+.settings-btn:not(:disabled):hover, .help-btn:not(:disabled):hover {
+  background: var(--primary-blue-hover-bg);
+  border-color: var(--primary-blue);
+  color: var(--primary-blue);
+}
+
+.settings-btn, .help-btn {
+  font-size: 1.3rem;
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+@media (min-width: 601px) {
+  .help-btn {
+    position: absolute;
+    right: 15px;
+    top: 50%;
+    transform: translateY(-50%);
+  }
+}
+
+.auth-btn {
+  flex-shrink: 0;
+  padding: 6px 14px;
+  font-size: 0.85rem;
+  font-weight: 600;
+  border-radius: 6px;
+  border: 1.5px solid var(--primary-blue);
+  background: transparent;
+  color: var(--primary-blue);
+  cursor: pointer;
+  transition: background 0.15s, color 0.15s, border-color 0.15s;
+  white-space: nowrap;
+}
+.auth-btn:not(:disabled):hover {
+  background: var(--primary-blue);
+  color: var(--bg-white);
+}
+
+/* Settings account zone */
+.settings-account-zone {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 14px 0;
+  border-top: 1px solid var(--border-subtle);
+  margin-top: 8px;
+}
+
+/* 13. SETTINGS MODAL */
+.settings-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+}
+
+.settings-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 14px 0;
+  border-bottom: 1px solid var(--border-subtle);
+}
+label.settings-row { cursor: pointer; }
+.settings-row:last-child { border-bottom: none; }
+
+/* For rows whose control is too wide to sit beside the text (the 3-way
+   Button placement choice): the control drops below the text and its
+   options share the full width. */
+.settings-row--stacked {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 10px;
+  cursor: default;
+}
+.settings-row--stacked .segmented-control button { flex: 1; }
+
+.settings-row-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.settings-label {
+  font-weight: 600;
+  font-size: 0.95rem;
+  color: var(--text-primary);
+}
+.settings-desc {
+  font-size: 0.78rem;
+  color: var(--text-secondary);
+  line-height: 1.35;
+}
+
+/* Toggle switch */
+.toggle-switch { flex-shrink: 0; position: relative; }
+.toggle-switch input { position: absolute; opacity: 0; width: 0; height: 0; }
+
+.toggle-track {
+  display: block;
+  width: 44px;
+  height: 24px;
+  background: var(--border-strong);
+  border-radius: 12px;
+  position: relative;
+  transition: background 0.2s;
+  cursor: pointer;
+}
+.toggle-switch input:checked + .toggle-track { background: var(--primary-blue); }
+.toggle-switch input:focus-visible + .toggle-track {
+  outline: 2px solid var(--primary-blue);
+  outline-offset: 2px;
+}
+
+.toggle-thumb {
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 18px;
+  height: 18px;
+  background: var(--bg-white);
+  border-radius: 50%;
+  transition: transform 0.2s;
+  box-shadow: 0 1px 3px rgba(0,0,0,0.25);
+}
+.toggle-switch input:checked + .toggle-track .toggle-thumb { transform: translateX(20px); }
+
+/* Segmented control (e.g. Board size: Small/Medium/Large) -- same idea as
+   the toggle switch above but for a small closed set of choices instead
+   of a boolean. */
+.segmented-control {
+  display: flex;
+  flex-shrink: 0;
+  border: 1px solid var(--border-strong);
+  border-radius: 8px;
+  overflow: hidden;
+}
+.segmented-control button {
+  padding: 6px 12px;
+  font-size: 0.8rem;
+  font-family: inherit;
+  border: none;
+  background: var(--bg-white);
+  color: var(--text-primary);
+  cursor: pointer;
+}
+.segmented-control button + button { border-left: 1px solid var(--border-strong); }
+.segmented-control button[aria-checked="true"] { background: var(--primary-blue); color: #fff; }
+
+/* Settings danger zone */
+.settings-danger-zone {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 14px 0 4px;
+  border-top: 1px solid var(--border-subtle);
+  margin-top: 4px;
+}
+
+.danger-btn {
+  flex-shrink: 0;
+  padding: 6px 14px;
+  font-size: 0.85rem;
+  font-weight: 600;
+  border-radius: 6px;
+  border: 1.5px solid #d9534f;
+  background: transparent;
+  color: #d9534f;
+  cursor: pointer;
+  transition: background 0.15s, color 0.15s, border-color 0.15s;
+  white-space: nowrap;
+}
+.danger-btn:not(:disabled):hover {
+  background: #d9534f;
+  color: #fff;
+}
+.danger-btn--confirm,
+.danger-btn--confirm:not(:disabled):hover {
+  background: #d9534f;
+  color: #fff;
+  border-color: #b52b27;
+  animation: danger-pulse 0.3s ease;
+}
+@keyframes danger-pulse {
+  0%   { transform: scale(1); }
+  40%  { transform: scale(1.07); }
+  100% { transform: scale(1); }
+}
+
+/* 14. TAB MODE */
+.board-tabs {
+  display: none; /* hidden by default, shown via JS when tab mode is on */
+  margin-bottom: 12px;
+  width: fit-content;
+}
+
+body.tab-mode .board-tabs { display: flex; }
+
+.board-tab {
+  padding: 8px 24px;
+  font-size: 0.95rem;
+  font-weight: 600;
+  border: 1px solid var(--primary-blue);
+  border-radius: 6px;
+  background: var(--bg-card);
+  color: var(--primary-blue);
+  transition: background 0.15s, color 0.15s, border-color 0.15s, box-shadow 0.15s;
+}
+.board-tab:not(:disabled):hover {
+  background: var(--primary-blue);
+  color: #fff;
+}
+.board-tab:active {
+  background: var(--primary-blue-active-bg);
+  color: var(--primary-blue);
+}
+
+/* Shown on the swap button when the active hint also involves the board
+   that isn't currently visible, so a cross-board deduction doesn't go
+   unnoticed just because it isn't painted on the board you're looking at. */
+.board-tab--hint-flag {
+  box-shadow: 0 0 0 3px var(--highlight-hint-blue-bg);
+  animation: hint-flag-pulse 1.4s ease-in-out infinite;
+}
+
+@keyframes hint-flag-pulse {
+  0%, 100% { box-shadow: 0 0 0 2px var(--highlight-hint-blue-bg); }
+  50%      { box-shadow: 0 0 0 5px var(--highlight-hint-blue-bg); }
+}
+
+/* In tab mode, boards stack exactly on top of each other.
+   Both boards stay in normal flow (position: relative) so the wrapper
+   height never collapses. The inactive board is made invisible with
+   opacity + visibility — no position switching means no layout jank. */
+
+/* Hide the h2 headings in tab mode — the tabs replace them */
+body.tab-mode .board-container > h2 { display: none; }
+
+body.tab-mode #boards-wrapper {
+  /* Two-row grid: tabs row, then a stacking cell for both boards */
+  display: grid;
+  grid-template-rows: auto 1fr;
+  grid-template-columns: 1fr;
+  justify-items: center;
+  align-items: start;
+}
+
+body.tab-mode #board-tabs {
+  grid-row: 1;
+}
+
+body.tab-mode .board-container {
+  /* Both boards sit in row 2, column 1 — stacked exactly on top of each other */
+  grid-row: 2;
+  grid-column: 1;
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transition: opacity 0.05s, visibility 0.05s;
+}
+
+body.tab-mode .board-container.tab-visible {
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
+}
+
+/* 15. TIMER FEATURE */
+#timer-container {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.timer-display {
+  font-family: monospace;
+  font-size: 1.15rem;
+  font-weight: bold;
+  background: var(--bg-white);
+  border: 2px solid var(--border-input);
+  border-radius: 6px;
+  padding: 6px 12px;
+  min-width: 64px;
+  text-align: center;
+  color: var(--text-primary);
+  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.05);
+}
+
+/* 14. PRINT MODAL */
+.print-intro { margin: 0 0 8px; font-size: 0.9rem; color: var(--text-secondary); }
+.print-intro strong { color: var(--text-primary); }
+.settings-input, .settings-select {
+  font-family: inherit;
+  font-size: 0.95rem;
+  padding: 7px 10px;
+  border: 1px solid var(--border-strong);
+  border-radius: 6px;
+  background: var(--bg-white);
+  color: var(--text-primary);
+}
+.settings-input { width: 100%; box-sizing: border-box; }
+.settings-select { flex-shrink: 0; cursor: pointer; }
+/* iOS Safari zooms the page when a field with text under 16px is focused. */
+@media (pointer: coarse) {
+  .settings-input, .settings-select { font-size: 16px; }
+}
+.print-error { color: #d9534f; font-size: 0.82rem; }
+.print-error[hidden] { display: none; }
+.print-summary { margin: 12px 0 4px; font-size: 0.85rem; color: var(--text-secondary); min-height: 1.3em; }
+.print-actions { display: flex; justify-content: flex-end; gap: 10px; margin-top: 8px; }
+.account-actions { flex-wrap: wrap; }
+.primary-btn, .secondary-btn {
+  padding: 8px 18px;
+  font-size: 0.9rem;
+  font-weight: 600;
+  border-radius: 6px;
+  cursor: pointer;
+}
+.primary-btn { background: var(--primary-blue); border: 1.5px solid var(--primary-blue); color: #fff; }
+.primary-btn:not(:disabled):hover { background: var(--primary-blue); filter: brightness(1.1); }
+.primary-btn:disabled { opacity: 0.5; cursor: default; }
+.secondary-btn { background: transparent; border: 1.5px solid var(--border-strong); color: var(--text-primary); }
+
+/* 15. KEYBOARD SHORTCUTS MODAL */
+.keys-status { margin: 0 0 8px; min-height: 1.3em; font-size: 0.85rem; color: var(--text-secondary); }
+.keys-list { display: flex; flex-direction: column; }
+.key-section {
+  margin: 14px 0 4px;
+  font-size: 0.75rem;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--text-secondary);
+}
+.key-section:first-child { margin-top: 0; }
+.key-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 0;
+  border-bottom: 1px solid var(--border-subtle);
+}
+.key-row-label { flex: 1; display: flex; align-items: center; gap: 10px; font-size: 0.9rem; color: var(--text-primary); }
+/* The palette's own swatch/texture classes, shrunk to a label-sized chip. */
+.key-swatch { display: inline-block; flex-shrink: 0; width: 18px; height: 18px; --cell-size: 18px; border: 1.5px solid var(--border-strong); }
+.key-swatch.hl-swatch { border-radius: 50%; }
+.key-swatch.hl-tex-btn { border-radius: 4px; }
+.key-bind-btn {
+  min-width: 96px;
+  padding: 4px 10px;
+  font-family: inherit;
+  font-size: 0.82rem;
+  font-weight: 600;
+  border-radius: 6px;
+  border: 1.5px solid var(--border-strong);
+  background: var(--bg-white);
+  color: var(--text-primary);
+  cursor: pointer;
+}
+.key-bind-btn--unbound { font-weight: 400; color: var(--text-secondary); }
+.key-bind-btn--capturing { border-color: var(--primary-blue); box-shadow: 0 0 0 2px var(--primary-blue); }
+.key-clear-btn {
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: var(--text-secondary);
+  cursor: pointer;
+}
+.key-clear-btn:disabled { visibility: hidden; }
