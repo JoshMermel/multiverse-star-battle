@@ -1,5 +1,5 @@
 import { PuzzleSolver } from './solver.js';
-import { CELL, HINT_COLOR, HINT_SOURCE_VARIANTS, HIGHLIGHT_COLORS, HIGHLIGHT_TEXTURES, markColor, markTexture, makeMark } from './constants.js';
+import { CELL, markColor, markTexture, makeMark } from './constants.js';
 import { storageManager } from './storage.js';
 import { safeStorage } from './safe-storage.js';
 import { isRegionlessBoard } from './geometry.js';
@@ -21,9 +21,9 @@ class StarBattleGame {
 
   // Bootstrap the game: set up global input handling and fetch puzzle data.
   constructor() {
-    // Expose singletons to renderer and input modules to avoid circular imports.
+    // The storage singleton, reached through the instance so tests can swap in
+    // a fake (tests/daily-share.test.mjs).
     this._deps = { storageManager };
-    this._constants = { CELL, HINT_COLOR, HINT_SOURCE_VARIANTS, HIGHLIGHT_COLORS, HIGHLIGHT_TEXTURES, markColor, markTexture, makeMark };
 
     this.puzzleCache = new Map();
     this.categories = [];
@@ -117,7 +117,7 @@ class StarBattleGame {
 
   // Initialize game state for a new puzzle and render both boards.
   async loadPuzzle(puzzleData, categoryId, loadToken) {
-    const token = loadToken ?? (this._loadToken = (this._loadToken || 0) + 1);
+    const token = loadToken ?? this._nextLoadToken();
     const uniqueId = await this.computePuzzleId(puzzleData);
     if (this._loadToken !== token) return;
 
@@ -157,9 +157,10 @@ class StarBattleGame {
     this.regions = puzzleData.boards || [puzzleData.board1, puzzleData.board2];
 
     // Build the void set from first board (all boards share the same void mask).
-    this.voidCells = new Set(
-      [...this.regions[0]].reduce((acc, ch, i) => { if (ch === '*') acc.push(i); return acc; }, [])
-    );
+    this.voidCells = new Set();
+    for (let i = 0; i < this.regions[0].length; i++) {
+      if (this.regions[0][i] === '*') this.voidCells.add(i);
+    }
 
     this.state = new Array(this.n * this.n).fill(CELL.NONE);
     this.highlights = new Array(this.n * this.n).fill(null);
@@ -559,8 +560,6 @@ class StarBattleGame {
     this.saveCurrentState();
   }
 
-
-
   // --- Hints ---
 
   // Request a hint from the solver and update UI.
@@ -646,14 +645,25 @@ class StarBattleGame {
     window.history.replaceState(null, '', `?${params.toString()}`);
   }
 
+  // Seconds on the clock right now: live while it runs, else what it stopped at.
+  _currentElapsed() {
+    return this.timerStartTime
+      ? Math.floor((Date.now() - this.timerStartTime) / 1000)
+      : this.timerElapsedTime;
+  }
+
+  // Bring timerElapsedTime up to date with the running clock and show it.
+  _syncElapsedTime() {
+    if (!this.timerStartTime) return;
+    this.timerElapsedTime = this._currentElapsed();
+    this._updateTimerDisplay(this.timerElapsedTime);
+  }
+
+  // Run the clock from timerElapsedTime (zero, or what a resume carries over).
   _startTimer() {
     this._stopTimer();
-    this.timerInterval = setInterval(() => {
-      if (this.timerStartTime) {
-        this.timerElapsedTime = Math.floor((Date.now() - this.timerStartTime) / 1000);
-        this._updateTimerDisplay(this.timerElapsedTime);
-      }
-    }, 1000);
+    this.timerStartTime = Date.now() - (this.timerElapsedTime * 1000);
+    this.timerInterval = setInterval(() => this._syncElapsedTime(), 1000);
   }
 
   _stopTimer() {
@@ -669,7 +679,6 @@ class StarBattleGame {
   _startTimerIfNeeded() {
     if (this._timerStarted || this._timerLocked || this.isSolved()) return;
     this._timerStarted = true;
-    this.timerStartTime = Date.now() - (this.timerElapsedTime * 1000);
     this._startTimer();
   }
 
@@ -677,10 +686,7 @@ class StarBattleGame {
   // at the current value and clears timerStartTime so the timer reads as
   // genuinely stopped (not just throttled) until the tab regains focus.
   _pauseTimerForBackground() {
-    if (this.timerStartTime) {
-      this.timerElapsedTime = Math.floor((Date.now() - this.timerStartTime) / 1000);
-      this._updateTimerDisplay(this.timerElapsedTime);
-    }
+    this._syncElapsedTime();
     this._stopTimer();
     this.timerStartTime = null;
     this._persistTimerProgress();
@@ -691,7 +697,6 @@ class StarBattleGame {
   // untouched puzzle) and it isn't already solved.
   _resumeTimerFromBackground() {
     if (!this._timerStarted || this._timerLocked || this.isSolved()) return;
-    this.timerStartTime = Date.now() - (this.timerElapsedTime * 1000);
     this._startTimer();
   }
 }

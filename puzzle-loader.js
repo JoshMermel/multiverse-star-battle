@@ -13,6 +13,11 @@ async function fetchCsvText(url) {
   return response.text();
 }
 
+// How many parsed books (the daily set counts as one) stay in memory. The
+// biggest are a few MB each, so a long session through many books would
+// otherwise hold them all.
+const MAX_CACHED_BOOKS = 8;
+
 export function applyPuzzleLoader(GameClass) {
   const p = GameClass.prototype;
 
@@ -141,25 +146,66 @@ export function applyPuzzleLoader(GameClass) {
 
   // --- Loading ---
 
+  // A cached book, marked as the most recently used; undefined if not cached.
+  p._cachedBook = function (key) {
+    const puzzles = this.puzzleCache.get(key);
+    if (puzzles) {
+      this.puzzleCache.delete(key);
+      this.puzzleCache.set(key, puzzles);
+    }
+    return puzzles;
+  };
+
+  // Cache a parsed book, dropping the least recently used ones past the limit
+  // (and any earlier day's daily set). The book on screen stays alive through
+  // this.loadedPuzzles either way.
+  p._cacheBook = function (key, puzzles) {
+    this.puzzleCache.delete(key);
+    this.puzzleCache.set(key, puzzles);
+    if (key.startsWith('daily_')) {
+      for (const k of [...this.puzzleCache.keys()]) {
+        if (k !== key && k.startsWith('daily_')) this.puzzleCache.delete(k);
+      }
+    }
+    while (this.puzzleCache.size > MAX_CACHED_BOOKS) {
+      this.puzzleCache.delete(this.puzzleCache.keys().next().value);
+    }
+  };
+
+  // A newer load supersedes older ones still awaiting a fetch or hash: each
+  // takes a token up front and bails out if it is no longer the latest.
+  p._nextLoadToken = function () {
+    return (this._loadToken = (this._loadToken || 0) + 1);
+  };
+
+  // Point the puzzle number box (and "of N" label) at puzzle `num` of `total`.
+  p._setPuzzleCounter = function (num, total) {
+    const puzInput = document.getElementById('puzzle-input');
+    puzInput.max = total;
+    puzInput.value = num;
+    document.getElementById('puzzle-count-label').textContent = `of ${total}`;
+    // Tracked separately from puzInput.value -- see stepPuzzle (input.js) for
+    // why the box's live text isn't a safe stand-in for "the puzzle actually
+    // on screen".
+    this.currentPuzzleNum = num;
+  };
+
   // Load a category by ID and target puzzle index.
   p.loadCategory = async function (catId, targetPuz = 1) {
-    const token = (this._loadToken = (this._loadToken || 0) + 1);
+    const token = this._nextLoadToken();
     if (this.isDailyCategory(catId)) {
       await this.loadDailyCategory(targetPuz, token);
       return;
     }
 
-    const puzInput = document.getElementById('puzzle-input');
-    const countLabel = document.getElementById('puzzle-count-label');
-
-    if (!this.puzzleCache.has(catId)) {
-      const parsed = this.parseCsv(await fetchCsvText(`data/${catId}.csv`));
-      if (parsed.length === 0) throw new Error(`Category ${catId} has no puzzles`);
-      this.puzzleCache.set(catId, parsed);
+    let puzzles = this._cachedBook(catId);
+    if (!puzzles) {
+      puzzles = this.parseCsv(await fetchCsvText(`data/${catId}.csv`));
+      if (puzzles.length === 0) throw new Error(`Category ${catId} has no puzzles`);
+      this._cacheBook(catId, puzzles);
     }
     if (this._loadToken !== token) return;
 
-    const puzzles = this.puzzleCache.get(catId);
     const total = puzzles.length;
     if (total === 0) throw new Error(`Category ${catId} has no puzzles`);
     const clampedPuz = Math.max(1, Math.min(targetPuz, total));
@@ -168,21 +214,16 @@ export function applyPuzzleLoader(GameClass) {
     if (this._loadToken !== token) return;
 
     this.loadedPuzzles = puzzles;
-    puzInput.max = total;
-    countLabel.textContent = `of ${total}`;
-    puzInput.value = clampedPuz;
-    // Tracked separately from puzInput.value -- see its own comment
-    // (stepPuzzle, input.js) for why the box's live text isn't a safe
-    // stand-in for "the puzzle actually on screen".
-    this.currentPuzzleNum = clampedPuz;
+    this._setPuzzleCounter(clampedPuz, total);
   };
 
   // Load today's daily puzzles from all tiers (including expert on Sundays).
-  p.loadDailyCategory = async function (targetSlot = 1, token = (this._loadToken = (this._loadToken || 0) + 1)) {
+  p.loadDailyCategory = async function (targetSlot = 1, token = this._nextLoadToken()) {
     // Keyed by date (not a fixed 'daily' key) so a tab left open across
     // midnight fetches fresh puzzles instead of reusing yesterday's cache.
     const cacheKey = `daily_${this._getBostonDateStr()}`;
-    if (!this.puzzleCache.has(cacheKey)) {
+    let daily = this._cachedBook(cacheKey);
+    if (!daily) {
       const isSunday = this.isSunday();
 
       const fetches = [
@@ -200,7 +241,7 @@ export function applyPuzzleLoader(GameClass) {
         ...(isSunday ? [{ label: 'Expert', text: texts[3] }] : []),
       ];
 
-      const dailyPuzzles = tierDefs.map(({ label, text }) => {
+      daily = tierDefs.map(({ label, text }) => {
         const puzzles = this.parseCsv(text);
         return {
           ...puzzles[this.getDailyPuzzleIndex(puzzles.length)],
@@ -208,25 +249,15 @@ export function applyPuzzleLoader(GameClass) {
         };
       });
 
-      this.puzzleCache.set(cacheKey, dailyPuzzles);
+      this._cacheBook(cacheKey, daily);
     }
     if (this._loadToken !== token) return;
 
-    this.loadedPuzzles = this.puzzleCache.get(cacheKey);
+    this.loadedPuzzles = daily;
     const total = this.loadedPuzzles.length;
-
-    const puzInput = document.getElementById('puzzle-input');
-    puzInput.max = total;
     const clampedSlot = Math.max(1, Math.min(targetSlot, total));
-    puzInput.value = clampedSlot;
-    this.currentPuzzleNum = clampedSlot;
-    document.getElementById('puzzle-count-label').textContent = `of ${total}`;
+    this._setPuzzleCounter(clampedSlot, total);
 
-    await this._loadDailyPuzzleBySlot(clampedSlot, token);
-  };
-
-  p._loadDailyPuzzleBySlot = async function (slot, token) {
-    const puzzle = this.loadedPuzzles[slot - 1];
-    await this.loadPuzzle(puzzle, 'daily', token);
+    await this.loadPuzzle(this.loadedPuzzles[clampedSlot - 1], 'daily', token);
   };
 }

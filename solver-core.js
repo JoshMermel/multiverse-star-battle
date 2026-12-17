@@ -1,5 +1,5 @@
 import { CELL, HINT_COLOR, HINT_SOURCE_VARIANTS, TILE_OUTLINE_COLORS } from './constants.js';
-import { getNeighbors8, cellsAdjacent, rowIndices, colIndices, isRegionlessBoard } from './geometry.js';
+import { getNeighbors8, cellsAdjacent, rowIndices, colIndices, isRegionlessBoard, mirrorMaps } from './geometry.js';
 
 // _enumerateUnitCompletions bails out (returns null, same as "already at
 // quota" -- every caller already treats that as "this unit contributes
@@ -110,12 +110,11 @@ export class PuzzleSolver {
     });
 
     // Precompute and cache board symmetry properties.
-    const mainDiagFn = i => (i % this.n) * this.n + Math.floor(i / this.n);
-    const antiDiagFn = i => (this.n-1 - i%this.n) * this.n + (this.n-1 - Math.floor(i/this.n));
-    this.isMainDiagonalSymmetric = this._isBoardSymmetric(mainDiagFn) || this._computeInternalDiagonalSymmetry(mainDiagFn);
-    this.isAntiDiagonalSymmetric = this._isBoardSymmetric(antiDiagFn) || this._computeInternalDiagonalSymmetry(antiDiagFn);
-    this.internalRotation180   = this._computeInternalRotation180();
-    this.crossboardRotation180 = this._computeCrossboardRotation180();
+    const { rot180, mainDiag, antiDiag } = mirrorMaps(this.n);
+    this.isMainDiagonalSymmetric = this._isBoardSymmetric(mainDiag) || this._computeInternalDiagonalSymmetry(mainDiag);
+    this.isAntiDiagonalSymmetric = this._isBoardSymmetric(antiDiag) || this._computeInternalDiagonalSymmetry(antiDiag);
+    this.internalRotation180   = this._computeInternalDiagonalSymmetry(rot180);
+    this.crossboardRotation180 = this._isBoardSymmetric(rot180);
 
     // Hint cycling state.
     this.lastStateString  = null;
@@ -1065,11 +1064,6 @@ export class PuzzleSolver {
       : ` You need to look at ${this._describeBoards(needed)} to see why.`;
   }
 
-  _boardsNeededNote(broken, sandboxForBoards) {
-    if (broken.type === 'adjacency') return '';
-    return this._boardsNeededNoteFor(broken, this._boardsNeededForBreak(broken, sandboxForBoards));
-  }
-
   _findAllBrokenUnits(state, visibleBoardIdx = null) {
     const quota = this.starsPerGroup;
     const units = visibleBoardIdx === null
@@ -1193,7 +1187,7 @@ export class PuzzleSolver {
   // This used to require an even board count, treating "some boards pair up, others are
   // internally symmetric" as if it needed separate handling from "every board pairs up"
   // (this function, even count only) or "every board is internally symmetric"
-  // (_computeInternalDiagonalSymmetry / _computeInternalRotation180, any count) -- two
+  // (_computeInternalDiagonalSymmetry, any count) -- two
   // different all-or-nothing checks, OR'd together by callers (still true today --
   // harmless, since this function is now a strict superset of the internal-only check,
   // but kept for clarity/documentation of intent). But `transformFn` is always an
@@ -1263,15 +1257,5 @@ export class PuzzleSolver {
       if (!this._regionsAreTransformPartners(r, r, mirrorFn)) return false;
     }
     return true;
-  }
-
-  _computeInternalRotation180() {
-    const total = this.n * this.n;
-    return this._computeInternalDiagonalSymmetry(i => total - 1 - i);
-  }
-
-  _computeCrossboardRotation180() {
-    const total = this.n * this.n;
-    return this._isBoardSymmetric(i => total - 1 - i);
   }
 }

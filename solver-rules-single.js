@@ -1,5 +1,5 @@
 import { CELL, HINT_COLOR, HINT_SOURCE_VARIANTS, TILE_OUTLINE_COLORS } from './constants.js';
-import { cellsSee } from './geometry.js';
+import { cellsSee, mirrorMaps } from './geometry.js';
 
 // 1★-only rule implementations: rules that assume exactly one star per
 // row/column/region, plus the classic deduction techniques (domino,
@@ -597,14 +597,11 @@ export function applySingleStarRules(PuzzleSolver) {
   };
 
   p.hintSymmetryFill = function () {
-    const n = this.n;
+    const { rot180, mainDiag, antiDiag } = mirrorMaps(this.n);
     const results = [];
 
     if (this.internalRotation180 || this.crossboardRotation180) {
-      const hint = this._hintSymmetryFill(
-        i => (n * n - 1) - i,
-        `The solution has 180° rotational symmetry.`
-      );
+      const hint = this._hintSymmetryFill(rot180, `The solution has 180° rotational symmetry.`);
       if (hint) results.push(hint);
     }
 
@@ -613,16 +610,13 @@ export function applySingleStarRules(PuzzleSolver) {
       // from each board being self-symmetric or from the boards pairing up
       // with each other -- the "why" isn't needed to use the deduction.
       const desc = `The solution is symmetric across the main diagonal (↘).`;
-      const hint = this._hintSymmetryFill(i => (i % n) * n + Math.floor(i / n), desc);
+      const hint = this._hintSymmetryFill(mainDiag, desc);
       if (hint) results.push(hint);
     }
 
     if (this.isAntiDiagonalSymmetric) {
       const desc = `The solution is symmetric across the anti-diagonal (↙).`;
-      const hint = this._hintSymmetryFill(
-        i => (n - 1 - i % n) * n + (n - 1 - Math.floor(i / n)),
-        desc
-      );
+      const hint = this._hintSymmetryFill(antiDiag, desc);
       if (hint) results.push(hint);
     }
 
@@ -634,6 +628,7 @@ export function applySingleStarRules(PuzzleSolver) {
   // must share the same parity as N (even N → even count, odd N → odd count).
   p.hintSymmetryDeduction = function () {
     const n = this.n;
+    const { rot180, mainDiag, antiDiag } = mirrorMaps(n);
     const results = [];
     // Built once, shared by tryDiagParity's "mutual visibility" check below
     // (same pattern _hintSymmetry uses) -- an empty map for any regionless
@@ -646,22 +641,19 @@ export function applySingleStarRules(PuzzleSolver) {
       // Just states the solution's symmetry, whether internal or cross-board
       // -- same as hintSymmetryFill.
       const description = `The solution has 180° rotational symmetry. A cell that touches or shares a row, column, or region with its own rotation cannot hold a star.`;
-      const hint = this._hintSymmetry(i => (n * n - 1) - i, description);
+      const hint = this._hintSymmetry(rot180, description);
       if (hint) results.push(hint);
     }
 
     if (this.isMainDiagonalSymmetric) {
       const description = `The solution is symmetric across the main diagonal (↘). A cell that touches or shares a row, column, or region with its own reflection cannot hold a star.`;
-      const hint = this._hintSymmetry(i => (i % n) * n + Math.floor(i / n), description);
+      const hint = this._hintSymmetry(mainDiag, description);
       if (hint) results.push(hint);
     }
 
     if (this.isAntiDiagonalSymmetric) {
       const description = `The solution is symmetric across the anti-diagonal (↙). A cell that touches or shares a row, column, or region with its own reflection cannot hold a star.`;
-      const hint = this._hintSymmetry(
-        i => (n - 1 - i % n) * n + (n - 1 - Math.floor(i / n)),
-        description
-      );
+      const hint = this._hintSymmetry(antiDiag, description);
       if (hint) results.push(hint);
     }
 

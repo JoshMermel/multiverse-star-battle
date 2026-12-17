@@ -13,9 +13,6 @@ export const PAPER = Object.freeze({
   a4: { label: 'A4', width: 595.28, height: 841.89 },
 });
 
-// "Puzzles per page" choices offered in the UI, besides Auto.
-export const PER_PAGE_CHOICES = Object.freeze([1, 2, 3, 4, 6, 8]);
-
 const MARGIN = 40;
 const SLOT_GAP = 20;       // between puzzles on a page
 const BOARD_GAP = 18;      // between a puzzle's boards, side by side

@@ -1,4 +1,5 @@
 import { CELL, HINT_COLOR } from './constants.js';
+import { mirrorMaps } from './geometry.js';
 import { applyMultiStarLineRules } from './solver-rules-multi-lines.js';
 import { applyMultiStarSyncRules } from './solver-rules-multi-sync.js';
 import { applyMultiStarTileRules } from './solver-rules-multi-tiles.js';
@@ -45,6 +46,7 @@ export function applyMultiStarRules(PuzzleSolver) {
 
   p.hintSymmetryDeductionMulti = function () {
     const n = this.n;
+    const { rot180, mainDiag, antiDiag } = mirrorMaps(n);
     const results = [];
 
     const trySeesOwnMirror = (mirrorFn, description) => {
@@ -62,17 +64,17 @@ export function applyMultiStarRules(PuzzleSolver) {
       // Just states the solution's symmetry, whether internal or cross-board
       // -- same as the 1★ hintSymmetryDeduction.
       const description = `The solution has 180° rotational symmetry. A cell that touches its own rotation — or shares a row, column, or region with no room for both — cannot hold a star.`;
-      trySeesOwnMirror(i => (n * n - 1) - i, description);
+      trySeesOwnMirror(rot180, description);
     }
 
     if (this.isMainDiagonalSymmetric) {
       const description = `The solution is symmetric across the main diagonal (↘). A cell that touches its own reflection — or shares a row, column, or region with no room for both — cannot hold a star.`;
-      trySeesOwnMirror(i => (i % n) * n + Math.floor(i / n), description);
+      trySeesOwnMirror(mainDiag, description);
     }
 
     if (this.isAntiDiagonalSymmetric) {
       const description = `The solution is symmetric across the anti-diagonal (↙). A cell that touches its own reflection — or shares a row, column, or region with no room for both — cannot hold a star.`;
-      trySeesOwnMirror(i => (n - 1 - i % n) * n + (n - 1 - Math.floor(i / n)), description);
+      trySeesOwnMirror(antiDiag, description);
     }
 
     // Diagonal parity, generalized: for 1★ the total star count is fixed

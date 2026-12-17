@@ -363,9 +363,7 @@ export function applyRules(GameClass) {
       // reconstruction of a puzzle that was already solved — when the win
       // toast isn't suppressed. Puzzle-load call sites always suppress it.
       if (!suppressWinToast) {
-        const finalElapsed = this.timerStartTime
-          ? Math.floor((Date.now() - this.timerStartTime) / 1000)
-          : this.timerElapsedTime;
+        const finalElapsed = this._currentElapsed();
         this.timerElapsedTime = finalElapsed;
         this._updateTimerDisplay(finalElapsed);
         this.recordSolveTime(finalElapsed);
@@ -408,7 +406,6 @@ export function applyRules(GameClass) {
       // _startTimerIfNeeded's job, triggered only by a real move.
       if (this._timerStarted && !this._timerLocked && !this.timerInterval
         && (typeof document === 'undefined' || document.visibilityState !== 'hidden')) {
-        this.timerStartTime = Date.now() - (this.timerElapsedTime * 1000);
         this._startTimer();
       }
       // Dismiss win toast if puzzle is no longer solved.

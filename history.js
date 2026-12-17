@@ -37,7 +37,7 @@ export function applyHistory(GameClass) {
     // Skip if state is unchanged.
     if (snap === this.history[this.historyIdx]) return;
 
-    this.history = this.history.slice(0, this.historyIdx + 1);
+    this.history.length = this.historyIdx + 1;
     this.history.push(snap);
     this.historyIdx++;
     this.updateControls();
@@ -46,33 +46,26 @@ export function applyHistory(GameClass) {
   // Revert to the previous history state.
   p.undo = function () {
     this.hideToast();
-    if (this.historyIdx > 0) {
-      this.historyIdx--;
-      const snap = JSON.parse(this.history[this.historyIdx]);
-      this.state = snap.state;
-      this.dotReasons = deserializeDotReasons(snap.dotReasons);
-      this.highlights = snap.highlights ?? new Array(this.n * this.n).fill(null);
-      this.updateVisuals();
-      this.validate();
-      this.updateControls();
-      this.saveCurrentState();
-    }
+    if (this.historyIdx > 0) this._goToHistory(this.historyIdx - 1);
   };
 
   // Advance to the next history state.
   p.redo = function () {
     this.hideToast();
-    if (this.historyIdx < this.history.length - 1) {
-      this.historyIdx++;
-      const snap = JSON.parse(this.history[this.historyIdx]);
-      this.state = snap.state;
-      this.dotReasons = deserializeDotReasons(snap.dotReasons);
-      this.highlights = snap.highlights ?? new Array(this.n * this.n).fill(null);
-      this.updateVisuals();
-      this.validate();
-      this.updateControls();
-      this.saveCurrentState();
-    }
+    if (this.historyIdx < this.history.length - 1) this._goToHistory(this.historyIdx + 1);
+  };
+
+  // Make history entry `idx` the live board.
+  p._goToHistory = function (idx) {
+    this.historyIdx = idx;
+    const snap = JSON.parse(this.history[idx]);
+    this.state = snap.state;
+    this.dotReasons = deserializeDotReasons(snap.dotReasons);
+    this.highlights = snap.highlights ?? new Array(this.n * this.n).fill(null);
+    this.updateVisuals();
+    this.validate();
+    this.updateControls();
+    this.saveCurrentState();
   };
 
   // Undo history is kept in memory for the last few puzzles left. Called with
@@ -277,9 +270,7 @@ export function applyHistory(GameClass) {
   p._persistTimerProgress = function () {
     if (!this.currentPuzzleUniqueId || !this.state) return;
     if (this.isSolved()) return;
-    const elapsed = this.timerStartTime
-      ? Math.floor((Date.now() - this.timerStartTime) / 1000)
-      : this.timerElapsedTime;
+    const elapsed = this._currentElapsed();
     if (elapsed === 0 && storageManager.getElapsedTime(this.currentPuzzleUniqueId) === null) return;
     storageManager.saveElapsedTime(this.currentPuzzleUniqueId, elapsed);
   };

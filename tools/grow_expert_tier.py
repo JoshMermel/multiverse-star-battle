@@ -16,8 +16,8 @@ hit outside that range doesn't count towards the target and is discarded,
 since Expert on its own spans a much wider score range than any one target
 band. Existing rows are all kept as-is; the new Expert puzzles are appended
 to the Expert block and everything is re-sorted by (tier rank, score)
-before being rewritten -- same shape write_book_csv in
-build_regionless_books.py produces.
+before being rewritten -- same shape the book builder
+(build_books.py, from tools/books/*.toml) produces.
 
 Path defaults to data/<n>x<n>_regionless.csv but should almost always be
 overridden via GROW_PATH_OVERRIDE to point at

@@ -1148,6 +1148,9 @@ body.show-bottom-controls .bottom-controls { display: flex; }
   overflow-y: auto;
 }
 
+/* Focus moves to the dialog itself when it opens; it isn't a control. */
+.modal-box:focus { outline: none; }
+
 .modal-box--wide {
   max-width: 560px;
   width: 94%;

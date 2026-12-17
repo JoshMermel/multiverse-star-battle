@@ -1,6 +1,22 @@
 // Mixin for rendering logic (game state to DOM updates).
 
 import { safeStorage } from './safe-storage.js';
+import { CELL, HINT_COLOR, HINT_SOURCE_VARIANTS, HIGHLIGHT_COLORS, HIGHLIGHT_TEXTURES, markColor, markTexture } from './constants.js';
+
+const SVG_NS = 'http://www.w3.org/2000/svg';
+
+// An SVG element with the given attributes (values are stringified).
+function svgEl(tag, attrs = {}) {
+  const el = document.createElementNS(SVG_NS, tag);
+  for (const [name, value] of Object.entries(attrs)) el.setAttribute(name, String(value));
+  return el;
+}
+
+// Class names for a cell's color / texture mark, indexed like HIGHLIGHT_COLORS
+// / HIGHLIGHT_TEXTURES (built once; _renderHighlights runs on every move).
+const COLOR_CLASSES = HIGHLIGHT_COLORS.map(name => `cell-hl-${name}`);
+const TEXTURE_CLASSES = HIGHLIGHT_TEXTURES.map(name => `cell-tx-${name}`);
+const MARK_CLASSES = [...COLOR_CLASSES, ...TEXTURE_CLASSES];
 
 export function applyRenderer(GameClass) {
   const p = GameClass.prototype;
@@ -77,6 +93,13 @@ export function applyRenderer(GameClass) {
   // Every cell (across every board) sharing the given index, in board order.
   p._getCellsByIndex = function (idx) {
     return this._cellsByIndex?.get(idx) ?? [];
+  };
+
+  // Copies of cell `idx` on just the listed boards (every board if `boards` is
+  // omitted); a board that doesn't exist is skipped.
+  p._cellsOnBoards = function (idx, boards) {
+    const all = this._getCellsByIndex(idx);
+    return boards ? boards.map(b => all[b]).filter(Boolean) : all;
   };
 
   // --- Board Construction ---
@@ -241,9 +264,10 @@ export function applyRenderer(GameClass) {
     const STROKE = COORD * 0.07;
     const HALF = STROKE / 2;
 
-    const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
-    svg.setAttribute("class", "region-svg");
-    svg.setAttribute("viewBox", `${-HALF} ${-HALF} ${totalCoord + STROKE} ${totalCoord + STROKE}`);
+    const svg = svgEl('svg', {
+      class: 'region-svg',
+      viewBox: `${-HALF} ${-HALF} ${totalCoord + STROKE} ${totalCoord + STROKE}`,
+    });
 
     // Draw boundary paths between different regions.
     let paths = "";
@@ -256,24 +280,14 @@ export function applyRenderer(GameClass) {
         paths += `M ${c * COORD} ${y2} L ${x2} ${y2} `;
     }
 
-    const borderEl = document.createElementNS("http://www.w3.org/2000/svg", "rect");
-    borderEl.setAttribute("x", "0");
-    borderEl.setAttribute("y", "0");
-    borderEl.setAttribute("width", String(totalCoord));
-    borderEl.setAttribute("height", String(totalCoord));
-    borderEl.setAttribute("fill", "none");
-    borderEl.setAttribute("stroke", "black");
-    borderEl.setAttribute("stroke-width", String(STROKE));
-    svg.appendChild(borderEl);
-
-    const pathEl = document.createElementNS("http://www.w3.org/2000/svg", "path");
-    pathEl.setAttribute("d", paths);
-    pathEl.setAttribute("stroke", "black");
-    pathEl.setAttribute("stroke-width", String(STROKE));
-    pathEl.setAttribute("stroke-linecap", "round");
-    pathEl.setAttribute("stroke-linejoin", "round");
-    pathEl.setAttribute("fill", "none");
-    svg.appendChild(pathEl);
+    svg.appendChild(svgEl('rect', {
+      x: 0, y: 0, width: totalCoord, height: totalCoord,
+      fill: 'none', stroke: 'black', 'stroke-width': STROKE,
+    }));
+    svg.appendChild(svgEl('path', {
+      d: paths, stroke: 'black', 'stroke-width': STROKE,
+      'stroke-linecap': 'round', 'stroke-linejoin': 'round', fill: 'none',
+    }));
 
     return svg;
   };
@@ -321,9 +335,10 @@ export function applyRenderer(GameClass) {
     const VIEWBOX_STROKE = COORD * 0.07;
     const VIEWBOX_HALF = VIEWBOX_STROKE / 2;
 
-    const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
-    svg.setAttribute("class", "region-outline-svg");
-    svg.setAttribute("viewBox", `${-VIEWBOX_HALF} ${-VIEWBOX_HALF} ${totalCoord + VIEWBOX_STROKE} ${totalCoord + VIEWBOX_STROKE}`);
+    const svg = svgEl('svg', {
+      class: 'region-outline-svg',
+      viewBox: `${-VIEWBOX_HALF} ${-VIEWBOX_HALF} ${totalCoord + VIEWBOX_STROKE} ${totalCoord + VIEWBOX_STROKE}`,
+    });
 
     // An entry with `inset: true` (used for a whole row/column -- always a
     // rectangle) is drawn as a dashed rectangle around its cells'
@@ -347,15 +362,15 @@ export function applyRenderer(GameClass) {
         if (c === n - 1 || !set.has(i + 1)) paths += `M ${x2} ${y1} L ${x2} ${y2} `; // right
       }
       if (!paths) continue;
-      const pathEl = document.createElementNS("http://www.w3.org/2000/svg", "path");
-      pathEl.setAttribute("class", `region-outline-${color}`);
-      pathEl.setAttribute("d", paths);
-      pathEl.setAttribute("stroke-width", String(STROKE));
-      pathEl.setAttribute("stroke-linecap", "round");
-      pathEl.setAttribute("stroke-linejoin", "round");
-      pathEl.setAttribute("fill", "none");
-      if (inset) pathEl.setAttribute("stroke-dasharray", `${COORD * 0.3} ${COORD * 0.22}`);
-      svg.appendChild(pathEl);
+      svg.appendChild(svgEl('path', {
+        class: `region-outline-${color}`,
+        d: paths,
+        'stroke-width': STROKE,
+        'stroke-linecap': 'round',
+        'stroke-linejoin': 'round',
+        fill: 'none',
+        ...(inset && { 'stroke-dasharray': `${COORD * 0.3} ${COORD * 0.22}` }),
+      }));
     }
     return svg;
   };
@@ -380,14 +395,12 @@ export function applyRenderer(GameClass) {
       if (!grid?.parentElement) continue;
       const svg = this._buildRegionOutlineSvg(sets);
       grid.parentElement.appendChild(svg);
-      if (!this._hintRegionOutlineEls) this._hintRegionOutlineEls = [];
       this._hintRegionOutlineEls.push(svg);
     }
   };
 
   p._clearRegionOutlines = function () {
-    if (!this._hintRegionOutlineEls) return;
-    for (const el of this._hintRegionOutlineEls) el.remove();
+    for (const el of this._hintRegionOutlineEls ?? []) el.remove();
     this._hintRegionOutlineEls = [];
   };
 
@@ -395,7 +408,6 @@ export function applyRenderer(GameClass) {
 
   // Update cell contents based on state value (star/dot/empty).
   p.updateCellVisual = function (cell, val) {
-    const { CELL } = this._constants;
     cell.innerHTML = val === CELL.STAR ? '<span class="star">★</span>'
       : val === CELL.DOT ? '<div class="dot"></div>'
         : '';
@@ -429,39 +441,33 @@ export function applyRenderer(GameClass) {
 
   p._renderHighlights = function () {
     if (!this._allCells || !this.highlights) return;
-    const { CELL, HIGHLIGHT_COLORS, HIGHLIGHT_TEXTURES, markColor, markTexture } = this._constants;
     const show = this._highlightsEnabled() && !this._hintShowing && !this._marksHidden;
     if (!show && !this._hasRenderedHighlights) return;
-    const colorClasses = HIGHLIGHT_COLORS.map(name => `cell-hl-${name}`);
-    const texClasses = HIGHLIGHT_TEXTURES.map(name => `cell-tx-${name}`);
     let anyShown = false;
     this._allCells.forEach(cell => {
-      cell.classList.remove(...colorClasses, ...texClasses);
+      cell.classList.remove(...MARK_CLASSES);
       const idx = cell.dataset.index;
       if (!show || this.state[idx] !== CELL.NONE) return;
       const mark = this.highlights[idx];
       const color = markColor(mark);
       const texture = markTexture(mark);
-      if (color != null) { cell.classList.add(colorClasses[color]); anyShown = true; }
-      if (texture != null) { cell.classList.add(texClasses[texture]); anyShown = true; }
+      if (color != null) { cell.classList.add(COLOR_CLASSES[color]); anyShown = true; }
+      if (texture != null) { cell.classList.add(TEXTURE_CLASSES[texture]); anyShown = true; }
     });
     this._hasRenderedHighlights = anyShown;
   };
 
   p._renderHighlightForIndex = function (idx) {
     if (!this.highlights) return;
-    const { CELL, HIGHLIGHT_COLORS, HIGHLIGHT_TEXTURES, markColor, markTexture } = this._constants;
     const show = this._highlightsEnabled() && !this._hintShowing && !this._marksHidden;
     if (!show && !this._hasRenderedHighlights) return;
-    const colorClasses = HIGHLIGHT_COLORS.map(name => `cell-hl-${name}`);
-    const texClasses = HIGHLIGHT_TEXTURES.map(name => `cell-tx-${name}`);
     const mark = this.highlights[idx];
     const color = show && this.state[idx] === CELL.NONE ? markColor(mark) : null;
     const texture = show && this.state[idx] === CELL.NONE ? markTexture(mark) : null;
     this._getCellsByIndex(idx).forEach(cell => {
-      cell.classList.remove(...colorClasses, ...texClasses);
-      if (color != null) cell.classList.add(colorClasses[color]);
-      if (texture != null) cell.classList.add(texClasses[texture]);
+      cell.classList.remove(...MARK_CLASSES);
+      if (color != null) cell.classList.add(COLOR_CLASSES[color]);
+      if (texture != null) cell.classList.add(TEXTURE_CLASSES[texture]);
     });
     if (color != null || texture != null) this._hasRenderedHighlights = true;
   };
@@ -483,8 +489,6 @@ export function applyRenderer(GameClass) {
   };
 
   p._buildHighlightPalette = function (palette) {
-    const { HIGHLIGHT_COLORS, HIGHLIGHT_TEXTURES } = this._constants;
-
     const makeButton = (color, label, className) => {
       const btn = document.createElement('button');
       btn.type = 'button';
@@ -569,7 +573,7 @@ export function applyRenderer(GameClass) {
     document.body.classList.toggle('highlight-mode', color != null || tex != null);
     // Textures have no color of their own: tint with gray.
     if (color != null) {
-      document.body.style.setProperty('--hl-active', `var(--hl-${this._constants.HIGHLIGHT_COLORS[color]})`);
+      document.body.style.setProperty('--hl-active', `var(--hl-${HIGHLIGHT_COLORS[color]})`);
     } else if (tex != null) {
       document.body.style.setProperty('--hl-active', 'var(--hl-gray)');
     }
@@ -761,10 +765,8 @@ export function applyRenderer(GameClass) {
       const col = topLeftIdx % this.n;
       // `boards` (optional) limits the outline to those boards' copies of
       // the cell -- a region tile only means something on its own board.
-      const allCells = this._getCellsByIndex(topLeftIdx);
-      const cells = boards ? boards.map(b => allCells[b]).filter(Boolean) : allCells;
-      for (const cell of cells) {
-        const grid = cell?.parentElement;
+      for (const cell of this._cellsOnBoards(topLeftIdx, boards)) {
+        const grid = cell.parentElement;
         if (!grid) continue;
         const outline = document.createElement('div');
         outline.className = `tile-outline tile-outline-${color}`;
@@ -774,7 +776,6 @@ export function applyRenderer(GameClass) {
         outline.style.top = `calc(${row} * var(--cell-size) + var(--cell-size) * 0.1)`;
         outline.style.left = `calc(${col} * var(--cell-size) + var(--cell-size) * 0.1)`;
         grid.appendChild(outline);
-        if (!this._hintTileOutlineEls) this._hintTileOutlineEls = [];
         this._hintTileOutlineEls.push(outline);
       }
     }
@@ -793,24 +794,20 @@ export function applyRenderer(GameClass) {
     const local = new Set(cellIdxs.map(i => (Math.floor(i / n) - r0) * w + ((i % n) - c0)));
     const path = this._tileShapePath(local, w, h);
 
-    const allCells = this._getCellsByIndex(r0 * n + c0);
-    const targets = boards ? boards.map(b => allCells[b]).filter(Boolean) : allCells;
-    for (const cell of targets) {
-      const grid = cell?.parentElement;
+    for (const cell of this._cellsOnBoards(r0 * n + c0, boards)) {
+      const grid = cell.parentElement;
       if (!grid) continue;
-      const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
-      svg.setAttribute("class", `tile-shape tile-shape-${color}`);
-      svg.setAttribute("viewBox", `0 0 ${w * 100} ${h * 100}`);
-      svg.setAttribute("preserveAspectRatio", "none");
+      const svg = svgEl('svg', {
+        class: `tile-shape tile-shape-${color}`,
+        viewBox: `0 0 ${w * 100} ${h * 100}`,
+        preserveAspectRatio: 'none',
+      });
       svg.style.top = `calc(${r0} * var(--cell-size))`;
       svg.style.left = `calc(${c0} * var(--cell-size))`;
       svg.style.width = `calc(${w} * var(--cell-size))`;
       svg.style.height = `calc(${h} * var(--cell-size))`;
-      const pathEl = document.createElementNS("http://www.w3.org/2000/svg", "path");
-      pathEl.setAttribute("d", path);
-      svg.appendChild(pathEl);
+      svg.appendChild(svgEl('path', { d: path }));
       grid.appendChild(svg);
-      if (!this._hintTileOutlineEls) this._hintTileOutlineEls = [];
       this._hintTileOutlineEls.push(svg);
     }
   };
@@ -882,8 +879,7 @@ export function applyRenderer(GameClass) {
   };
 
   p._clearTileOutlines = function () {
-    if (!this._hintTileOutlineEls) return;
-    for (const el of this._hintTileOutlineEls) el.remove();
+    for (const el of this._hintTileOutlineEls ?? []) el.remove();
     this._hintTileOutlineEls = [];
   };
 
@@ -901,7 +897,6 @@ export function applyRenderer(GameClass) {
   // Clear active hint highlights.
   p.clearHintUI = function () {
     this._hintDisplayed = false;
-    const { HINT_COLOR, HINT_SOURCE_VARIANTS } = this._constants;
     this._allCells.forEach(cell => {
       cell.classList.remove(
         HINT_COLOR.SOURCE, HINT_COLOR.TARGET, HINT_COLOR.TARGET_STAR, HINT_COLOR.ERROR,

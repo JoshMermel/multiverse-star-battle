@@ -37,6 +37,17 @@ export function cellsSee(a, b, n) {
   return ra === rb || ca === cb || (Math.abs(ra - rb) <= 1 && Math.abs(ca - cb) <= 1);
 }
 
+// The cell-index maps for the symmetries the solver looks for on an n x n
+// board: each takes a cell to its mirror image. All three are involutions
+// (applying one twice gives the cell back).
+export function mirrorMaps(n) {
+  return {
+    rot180: i => n * n - 1 - i,
+    mainDiag: i => (i % n) * n + Math.floor(i / n),
+    antiDiag: i => (n - 1 - i % n) * n + (n - 1 - Math.floor(i / n)),
+  };
+}
+
 // All cell indices in row r / column c of an n x n board.
 export function rowIndices(n, r) {
   return Array.from({ length: n }, (_, k) => r * n + k);

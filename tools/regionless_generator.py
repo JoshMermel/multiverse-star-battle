@@ -133,8 +133,8 @@ class RegionlessGenerator(Generator):
         interest before graduating or exhausting candidates, and every one
         of them was already independently verified unique and scored (see
         _carve_once's own comment) at no extra cost. Pooling the FULL
-        history across many runs -- see build_regionless_books.py's
-        mine_extreme_bonus -- gets a much larger, richer candidate pool
+        history across many runs -- as the old per-book builder's
+        extreme-bonus mining did -- gets a much larger, richer candidate pool
         per unit of carve time than one-pick-per-run ever could.
 
         include_unsolved: when True, boards the rule-based scorer couldn't

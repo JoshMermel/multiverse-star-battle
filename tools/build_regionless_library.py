@@ -5,7 +5,7 @@ Builds a large, UNCURATED corpus of scored regionless puzzles per board
 size, at library/regionless/<n>x<n>.csv -- for offline experimentation
 (trying new solver rules, rescoring against tier changes, etc.) without
 needing to generate fresh puzzles every time. This is deliberately NOT
-build_regionless_books.py's curated player-facing book: no fixed per-tier
+a curated player-facing book (those are built by build_books.py): no fixed per-tier
 counts, no uniform score-range selection, no Beginner void-filter, no
 bonus-tier top-N. It just pools as many DISTINCT, already-scored puzzles
 as it can find per size, across the FULL difficulty range -- including
@@ -99,7 +99,7 @@ def _apply_transform(board_str, forward_map, n):
 
 
 def _randomize_orientation(board_str, solution, n):
-    """Mirrors build_regionless_books.py's own helper of the same name."""
+    """Random orientation (rotation/reflection) of a board and its solution."""
     forward_map, _ = random.choice(get_transformation_maps(n))
     new_board = _apply_transform(board_str, forward_map, n)
     sol_list = ["."] * (n * n)

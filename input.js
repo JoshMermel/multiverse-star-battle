@@ -35,6 +35,53 @@ export function computeBrowseJumps(puzzles) {
   return [];
 }
 
+// The <option> for book `value` in the hidden book <select>, if any.
+function findCategoryOption(catSelect, value) {
+  return Array.from(catSelect.options).find(o => o.value === value);
+}
+
+// Keyboard focus for a modal dialog. enter() moves focus into the dialog
+// (remembering where it came from); leave() puts it back. Tab and Shift+Tab
+// cycle within the dialog while it is open, so focus can't wander onto the
+// page behind it.
+function modalFocus(modal) {
+  const box = modal.querySelector('.modal-box');
+  box.tabIndex = -1; // focusable by script, not by Tab
+  let opener = null;
+
+  const focusable = () => [...box.querySelectorAll(
+    'a[href], button, input, select, textarea, [tabindex]:not([tabindex="-1"])'
+  )].filter(el => !el.disabled && el.getClientRects().length > 0);
+
+  modal.addEventListener('keydown', (e) => {
+    if (e.key !== 'Tab') return;
+    const items = focusable();
+    if (items.length === 0) { e.preventDefault(); return; }
+    const first = items[0], last = items[items.length - 1];
+    const active = document.activeElement;
+    if (e.shiftKey && (active === first || active === box)) {
+      e.preventDefault();
+      last.focus();
+    } else if (!e.shiftKey && active === last) {
+      e.preventDefault();
+      first.focus();
+    }
+  });
+
+  return {
+    enter() {
+      if (!modal.contains(document.activeElement)) opener = document.activeElement;
+      box.focus({ preventScroll: true });
+    },
+    leave() {
+      // The opener may have been hidden or removed meanwhile (a modal that
+      // hands over to another one): then there is nowhere to return to.
+      if (opener?.isConnected && !opener.closest('.modal-hidden')) opener.focus({ preventScroll: true });
+      opener = null;
+    },
+  };
+}
+
 export function applyInput(GameClass) {
   const p = GameClass.prototype;
 
@@ -69,6 +116,7 @@ export function applyInput(GameClass) {
     // The prompt shown when a different account's progress is on this browser.
     // Closing it any way but by choosing signs out, which changes nothing.
     const accountModal = document.getElementById('account-modal');
+    const accountFocus = modalFocus(accountModal);
     let answerAccountPrompt = null;
     const answer = (choice) => {
       if (!answerAccountPrompt) return;
@@ -76,6 +124,7 @@ export function applyInput(GameClass) {
       answerAccountPrompt = null;
       this._persistTimerProgress(); // before the answer can set it aside
       accountModal.classList.add('modal-hidden');
+      accountFocus.leave();
       resolve(choice);
     };
     accountModal.querySelectorAll('[data-choice]').forEach(btn => btn.onclick = () => answer(btn.dataset.choice));
@@ -101,6 +150,7 @@ export function applyInput(GameClass) {
         document.getElementById('account-name').textContent = user.email || user.displayName || 'this account';
         answerAccountPrompt = resolve;
         accountModal.classList.remove('modal-hidden');
+        accountFocus.enter();
       }),
       onSwitchFailed: () => this.showToast("Couldn't switch accounts: browser storage is full. You've been signed out.", 'error', 6000)
     });
@@ -119,8 +169,15 @@ export function applyInput(GameClass) {
   // Set up open/close behavior for a modal and return control handles.
   p.setupModal = function (modalId, { onConfirm } = {}) {
     const modal = document.getElementById(modalId);
-    const close = () => modal.classList.add('modal-hidden');
-    const open = () => modal.classList.remove('modal-hidden');
+    const focus = modalFocus(modal);
+    const close = () => {
+      modal.classList.add('modal-hidden');
+      focus.leave();
+    };
+    const open = () => {
+      modal.classList.remove('modal-hidden');
+      focus.enter();
+    };
 
     modal.querySelectorAll('[data-close]').forEach(btn => btn.onclick = close);
     modal.addEventListener('click', e => { if (e.target === modal) close(); });
@@ -221,15 +278,23 @@ export function applyInput(GameClass) {
     const { open } = this.setupModal('settings-modal');
     document.getElementById('settings-btn').onclick = open;
 
-    // Each toggle: localStorage key (== its DOM id), whether to apply it
-    // immediately at setup, and what "apply" means for it. Tab mode and
-    // axis labels both depend on board containers that don't exist yet at
-    // settings-setup time, so they skip applyOnInit and are applied during
-    // puzzle load instead (see loadPuzzle / renderBoard). auto-fill-dots
-    // has no apply step at all -- its value is just read from localStorage
-    // on demand elsewhere.
-    // Order matches the settings modal (index.html), which is sorted by
-    // how often a setting gets used rather than alphabetically or by topic.
+    // A segmented control: the buttons (each with a data-value) inside
+    // #<key>. `current` is checked now; clicking a button checks it and calls
+    // onPick(value).
+    const setupSegmented = (key, current, onPick) => {
+      const buttons = [...document.querySelectorAll(`#${key} button`)];
+      const check = (value) => {
+        buttons.forEach(btn => btn.setAttribute('aria-checked', String(btn.dataset.value === value)));
+      };
+      check(current);
+      buttons.forEach(btn => {
+        btn.addEventListener('click', () => {
+          check(btn.dataset.value);
+          onPick(btn.dataset.value);
+        });
+      });
+    };
+
     // --- Color scheme ---
     //
     // 3-way (auto / light / dark), defaulting to 'auto' (follows OS
@@ -247,19 +312,11 @@ export function applyInput(GameClass) {
       const dark = scheme === 'dark' || (scheme === 'auto' && Boolean(schemeMedia?.matches));
       this._applyDarkMode(dark);
     };
-    const schemeButtons = [...document.querySelectorAll(`#${SCHEME_KEY} button`)];
-    const setSchemeSelection = (value) => {
-      schemeButtons.forEach(btn => btn.setAttribute('aria-checked', String(btn.dataset.value === value)));
-    };
-    setSchemeSelection(colorScheme);
     applyColorScheme(colorScheme);
-    schemeButtons.forEach(btn => {
-      btn.addEventListener('click', () => {
-        colorScheme = btn.dataset.value;
-        safeStorage.setItem(SCHEME_KEY, colorScheme);
-        setSchemeSelection(colorScheme);
-        applyColorScheme(colorScheme);
-      });
+    setupSegmented(SCHEME_KEY, colorScheme, (value) => {
+      colorScheme = value;
+      safeStorage.setItem(SCHEME_KEY, colorScheme);
+      applyColorScheme(colorScheme);
     });
     if (schemeMedia?.addEventListener) {
       schemeMedia.addEventListener('change', () => {
@@ -267,6 +324,15 @@ export function applyInput(GameClass) {
       });
     }
 
+    // Each toggle: localStorage key (== its DOM id), whether to apply it
+    // immediately at setup, and what "apply" means for it. Tab mode and
+    // axis labels both depend on board containers that don't exist yet at
+    // settings-setup time, so they skip applyOnInit and are applied during
+    // puzzle load instead (see loadPuzzle / renderBoard). auto-fill-dots
+    // has no apply step at all -- its value is just read from localStorage
+    // on demand elsewhere.
+    // Order matches the settings modal (index.html), which is sorted by
+    // how often a setting gets used rather than alphabetically or by topic.
     const settingsToggles = [
       { key: 'setting-auto-fill-dots', applyOnInit: false, onChange: null },
       // Read from localStorage on demand by getHint (script.js); flipping it
@@ -337,18 +403,10 @@ export function applyInput(GameClass) {
       placement = safeStorage.getItem('setting-buttons-on-bottom') === 'true' ? 'both' : 'top';
       safeStorage.setItem(PLACEMENT_KEY, placement);
     }
-    const placementButtons = [...document.querySelectorAll(`#${PLACEMENT_KEY} button`)];
-    const setPlacementSelection = (value) => {
-      placementButtons.forEach(btn => btn.setAttribute('aria-checked', String(btn.dataset.value === value)));
-    };
-    setPlacementSelection(placement);
     this._applyControlsPlacement(placement);
-    placementButtons.forEach(btn => {
-      btn.addEventListener('click', () => {
-        safeStorage.setItem(PLACEMENT_KEY, btn.dataset.value);
-        setPlacementSelection(btn.dataset.value);
-        this._applyControlsPlacement(btn.dataset.value);
-      });
+    setupSegmented(PLACEMENT_KEY, placement, (value) => {
+      safeStorage.setItem(PLACEMENT_KEY, value);
+      this._applyControlsPlacement(value);
     });
 
     // --- Board size ---
@@ -359,20 +417,14 @@ export function applyInput(GameClass) {
     // _updateCellSizeSettingVisibility (renderer.js) for what the value
     // actually does and why the row is hidden below desktop width.
     const CELL_SIZE_KEY = 'setting-cell-size';
-    const cellSizeControl = document.getElementById('setting-cell-size');
-    const cellSizeButtons = [...cellSizeControl.querySelectorAll('button')];
-    const setCellSizeSelection = (value) => {
-      cellSizeButtons.forEach(btn => btn.setAttribute('aria-checked', String(btn.dataset.value === value)));
-    };
-    const savedCellSize = safeStorage.getItem(CELL_SIZE_KEY);
-    setCellSizeSelection(savedCellSize === 'compact' ? 'compact' : 'large');
-    cellSizeButtons.forEach(btn => {
-      btn.addEventListener('click', () => {
-        safeStorage.setItem(CELL_SIZE_KEY, btn.dataset.value);
-        setCellSizeSelection(btn.dataset.value);
+    setupSegmented(
+      CELL_SIZE_KEY,
+      safeStorage.getItem(CELL_SIZE_KEY) === 'compact' ? 'compact' : 'large',
+      (value) => {
+        safeStorage.setItem(CELL_SIZE_KEY, value);
         this._recomputeBoardLayout();
-      });
-    });
+      }
+    );
     this._updateCellSizeSettingVisibility();
     // After the toggles above, so the caching toggle's own handler runs first.
     setupOfflineDownload();
@@ -563,7 +615,7 @@ export function applyInput(GameClass) {
       }
     });
 
-    const findOption = (value) => Array.from(catSelect.options).find(o => o.value === value);
+    const findOption = (value) => findCategoryOption(catSelect, value);
     let loadingDepth = 0;
     const withLoading = async (fn) => {
       loadingDepth++;
@@ -719,6 +771,15 @@ export function applyInput(GameClass) {
       open();
     };
 
+    // One handler for every tile (a book can have a thousand or more).
+    document.getElementById('browse-grid').addEventListener('click', (e) => {
+      const tile = e.target.closest('.browse-tile');
+      if (!tile) return;
+      close();
+      document.getElementById('puzzle-input').value = tile.dataset.num;
+      this.commitPuzzleSelection();
+    });
+
     document.getElementById('browse-jump-btn').onclick = async () => {
       await this._ensureBrowseIds();
       const firstUnsolved = this._findFirstUnsolvedPuzzleNum();
@@ -815,20 +876,13 @@ export function applyInput(GameClass) {
       tile.type = 'button';
       tile.className = 'browse-tile';
       tile.textContent = num;
+      tile.dataset.num = num;
       tile.setAttribute('aria-label',
         `Puzzle ${num}${isSolved ? ' (solved)' : isInProgress ? ' (in progress)' : ''}`);
 
       if (isSolved) tile.classList.add('bt-solved');
       else if (isInProgress) tile.classList.add('bt-in-progress');
       if (puz._cachedId === currentId) tile.classList.add('bt-current');
-
-      tile.onclick = () => {
-        if (this._closeBrowseModal) this._closeBrowseModal();
-        else document.getElementById('browse-modal').classList.add('modal-hidden');
-        const puzInput = document.getElementById('puzzle-input');
-        puzInput.value = num;
-        this.commitPuzzleSelection();
-      };
 
       frag.appendChild(tile);
       tileNodes.push(tile);
@@ -891,7 +945,7 @@ export function applyInput(GameClass) {
     catSelect.value = catId;
     const targetPuz = this._getRememberedPuzzleNum(catId);
     catSelect.dispatchEvent(new CustomEvent('change', { detail: { targetPuz } }));
-    const opt = Array.from(catSelect.options).find(o => o.value === catId);
+    const opt = findCategoryOption(catSelect, catId);
     if (opt) currentNameEl.textContent = opt.textContent;
   };
 
@@ -930,12 +984,13 @@ export function applyInput(GameClass) {
     const openModal = () => { rawOpenModal(); renderGroups(); };
     openBtn.onclick = openModal;
 
-    const makeSpan = (className, text) => {
-      const el = document.createElement('span');
+    const makeEl = (tag, className, text) => {
+      const el = document.createElement(tag);
       el.className = className;
       el.textContent = text;
       return el;
     };
+    const makeSpan = (className, text) => makeEl('span', className, text);
 
     const makeGroupCard = (name, icon, sub, desc, active, starsBadgeText) => {
       const card = document.createElement('button');
@@ -990,6 +1045,18 @@ export function applyInput(GameClass) {
       body.appendChild(grid);
     };
 
+    // The top of a drill-down screen: a back button, the title, and (if there
+    // is one) a description paragraph.
+    const appendDrillHeader = (backLabel, onBack, titleText, descText) => {
+      const back = document.createElement('button');
+      back.className = 'bp-back-btn';
+      back.textContent = backLabel;
+      back.onclick = onBack;
+      body.appendChild(back);
+      body.appendChild(makeEl('div', 'bp-drill-title', titleText));
+      if (descText) body.appendChild(makeEl('p', 'bp-group-desc-header', descText));
+    };
+
     // Renders the flat list of book buttons for `cats` -- either an entire
     // group, or one size-bucket within a group -- with a back button
     // labelled `backLabel` that invokes `onBack`. Shared by renderDrill
@@ -998,15 +1065,6 @@ export function applyInput(GameClass) {
     const renderCatList = (cats, headerTitle, headerDesc, backLabel, onBack) => {
       const activeCatId = catSelect.value;
       body.innerHTML = '';
-
-      const back = document.createElement('button');
-      back.className = 'bp-back-btn';
-      back.textContent = backLabel;
-      back.onclick = onBack;
-
-      const title = document.createElement('div');
-      title.className = 'bp-drill-title';
-      title.textContent = headerTitle;
 
       const list = document.createElement('div');
       list.className = 'bp-diff-list';
@@ -1029,14 +1087,7 @@ export function applyInput(GameClass) {
         list.appendChild(btn);
       });
 
-      body.appendChild(back);
-      body.appendChild(title);
-      if (headerDesc) {
-        const groupDesc = document.createElement('p');
-        groupDesc.className = 'bp-group-desc-header';
-        groupDesc.textContent = headerDesc;
-        body.appendChild(groupDesc);
-      }
+      appendDrillHeader(backLabel, onBack, headerTitle, headerDesc);
       body.appendChild(list);
     };
 
@@ -1050,15 +1101,6 @@ export function applyInput(GameClass) {
       const activeCatId = catSelect.value;
       const meta = groupMeta(group.group);
       body.innerHTML = '';
-
-      const back = document.createElement('button');
-      back.className = 'bp-back-btn';
-      back.textContent = '← All books';
-      back.onclick = renderGroups;
-
-      const title = document.createElement('div');
-      title.className = 'bp-drill-title';
-      title.textContent = group.group;
 
       const grid = document.createElement('div');
       grid.className = 'bp-groups';
@@ -1087,14 +1129,7 @@ export function applyInput(GameClass) {
       sizes.forEach(size => addSizeCard(size, size));
       if (hasOther) addSizeCard(null, 'Other');
 
-      body.appendChild(back);
-      body.appendChild(title);
-      if (meta.desc) {
-        const groupDesc = document.createElement('p');
-        groupDesc.className = 'bp-group-desc-header';
-        groupDesc.textContent = meta.desc;
-        body.appendChild(groupDesc);
-      }
+      appendDrillHeader('← All books', renderGroups, group.group, meta.desc);
       body.appendChild(grid);
     };
 
@@ -1115,7 +1150,7 @@ export function applyInput(GameClass) {
 
     const selectCategory = (catId) => { closeModal(); this.selectCategory(catId); };
 
-    const findOption = (value) => Array.from(catSelect.options).find(o => o.value === value);
+    const findOption = (value) => findCategoryOption(catSelect, value);
 
     // Update button label on select changes.
     catSelect.addEventListener('change', () => {
