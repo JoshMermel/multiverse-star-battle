@@ -12,13 +12,13 @@ All of the puzzle books here are built the same way:
 
 The goal of the ranking system is to estimate how hard a human will find each puzzle. It does this by solving the way a human does. People look for patterns that let them place dots or stars, and tend to notice simpler patterns before complex ones. Similarly, the scorer walks down an ordered list of techniques sorted by how complex I think each one is. Whenever a technique applies, it places the resulting dots or stars and jumps back to the top of the list.
 
-At the end, I have a trace of a solve path, and I can ask questions like "what was the hardest technique required?" and "how many total steps did it take?".
+At the end, I have a trace of a solve path, and I can ask questions like "what was the hardest technique required?" and "how many total steps did it take?"
 
-This isn't an original idea — before starting this project, I was vaguely aware that Sudoku difficulty raters work this way, and I was directly inspired by KrazyDad's Star Battle video series linked from the README.
+This isn't an original idea — before starting this project, I was vaguely aware that Sudoku difficulty raters work this way, and I was directly inspired by [KrazyDad's Star Battle video series](https://www.youtube.com/playlist?list=PLgs13YmhqEijgfADBtPesxGGfpykSrFs7).
 
 ## The hint system is the ranking system
 
-While building the list of techniques, I constantly had to ask myself: "is there a simpler move than the one the computer chose here?". Reading text traces made that hard to visualize, so I ported the solver to JavaScript and wired it straight into the UI. That became the **Hint** button.
+While building the list of techniques, I constantly had to ask myself: "is there a simpler move than the one the computer chose here?" Reading text traces made that hard to visualize, so I ported the solver to JavaScript and wired it straight into the UI. That became the **Hint** button.
 
 ## Branching paths
 
@@ -30,7 +30,7 @@ So what is the true difficulty of a puzzle like that? One idea would be to run t
 
 The scorer outputs both a **score** (overall estimated difficulty) and a **tier** (the hardest rule family required). On an early corpus of 1 million 8×8 puzzles, Beginner ranged from 12–174, Medium from 25–311, Hard from 39–367, Expert from 92–1236, and Grandmaster from 145–3548.
 
-Notice how the [hardest beginner](index.html?book=armory&puzzle=37) puzzle (score 174) and the [easiest grandmaster](index.html?book=armory&puzzle=38) puzzle (score 177) end up with almost the same score — what's up with that?! That beginner puzzle requires a long grind of beginner-tier moves, each placing only a few dots at a time. That grandmaster puzzle is trivial except for one crux that requires a grandmaster-tier technique.
+Notice how the [hardest Beginner](index.html?book=armory&puzzle=37) puzzle (score 174) and the [easiest Grandmaster](index.html?book=armory&puzzle=38) puzzle (score 177) end up with almost the same score — what's up with that?! That Beginner puzzle requires a long grind of Beginner-tier moves, each placing only a few dots at a time. That Grandmaster puzzle is trivial except for one crux that requires a Grandmaster-tier technique.
 
 Personally, I don't think either extreme makes for a great book puzzle. A beginner doesn't want a tedious 174-score slog, and someone opening a Grandmaster book doesn't want a trivial puzzle with one isolated spike. When building books, I trim the extremes and sample across the middle of each tier's score range.
 

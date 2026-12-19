@@ -52,6 +52,7 @@ const APP_SHELL = [
   './storage.js',
   './solver.js',
   './solver-core.js',
+  './solver-hint-meta.js',
   './solver-rules-common.js',
   './solver-rules-single.js',
   './solver-rules-multi.js',

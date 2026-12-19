@@ -1531,7 +1531,7 @@ export function applyMultiStarTileRules(PuzzleSolver) {
         axis, lineIdx, barLen: barCells.length,
         hint: {
           boardIdx: undefined,
-          description: `${tiles.length === 1 ? 'The outlined tile provides' : `The ${tiles.length} tiles provide`} at most ${tiles.length} star${tiles.length === 1 ? '' : 's'} to ${this._describeLines(axis === 'row' ? 'Row' : 'Column', [lineIdx, lineIdx + 1])}, so the ${barCells.length === 1 ? 'highlighted cell' : `${barCells.length} highlighted cells`} must provide at least ${need} star${need === 1 ? '' : 's'}.`,
+          description: `${tiles.length === 1 ? 'The outlined tile provides' : `The ${tiles.length} outlined tiles provide`} at most ${tiles.length} star${tiles.length === 1 ? '' : 's'} to ${this._describeLines(axis === 'row' ? 'Row' : 'Column', [lineIdx, lineIdx + 1])}, so the ${barCells.length === 1 ? 'highlighted cell' : `${barCells.length} highlighted cells`} must provide at least ${need} star${need === 1 ? '' : 's'}.`,
           // The bar's own cells, filled (board-agnostic, so on every
           // board). Never overlaps `targets`, which are all off the bar.
           highlights: barCells.map(idx => ({ idx, color: HINT_COLOR.SOURCE })),

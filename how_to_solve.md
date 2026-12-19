@@ -24,7 +24,7 @@ Every row, column, and region must contain a star. If a region has only one empt
 <a href="index.html?book=armory&puzzle=1">
 <img src="images/sees_star.svg" width="600" alt="Cells ruled out by a placed star"></a>
 
-Once a star is placed (here at H5), no other star can go in its row, its column, its region on either board, or any of the cells touching it (including diagonally). All of those cells become dots.
+Once a star is placed (here at H5), no other star can go in its row, its column, its region on every board, or any of the cells touching it (including diagonally). All of those cells become dots.
 
 *(Fun fact: this entire puzzle can be solved using only these two rules.)*
 
@@ -62,8 +62,8 @@ The same logic works for regions of any shape. On Board 1, the outlined region's
 
 This technique comes in two flavors:
 
-- **Type A (covered):** If N regions cover all empty cells in N rows (or columns), those rows use up all N regions' stars — so the rest of those regions outside the rows must be dots.
-- **Type B (contained):** If N regions lie completely inside N rows (or columns), those regions supply all N stars for the rows — so the rest of those rows outside the regions must be dots.
+- **Type A (covered):** If *N* regions cover all empty cells in *N* rows (or columns), those rows use up all *N* regions' stars — so the rest of those regions outside the rows must be dots.
+- **Type B (contained):** If *N* regions lie completely inside *N* rows (or columns), those regions supply all *N* stars for the rows — so the rest of those rows outside the regions must be dots.
 
 ### One row or column (N = 1)
 
@@ -150,7 +150,7 @@ Columns D and G still need 2 stars, and all of their empty cells (D3, D4, G3, G4
 
 Every cell in a 2×2 block touches every other cell in that block, so a 2×2 block can hold **at most one star**.
 
-Look at any pair of adjacent rows or columns that still needs `K` stars. If all of its empty cells can be partitioned into `K` non-overlapping 2×2 blocks (**tiles**), then every single tile must hold **exactly one star**. Once a tile is confirmed, it behaves just like a drawn region:
+Look at any pair of adjacent rows or columns that still needs *K* stars. If all of its empty cells can be partitioned into *K* non-overlapping 2×2 blocks (**tiles**), then every single tile must hold **exactly one star**. Once a tile is confirmed, it behaves just like a drawn region.
 
 ### Tile domino
 
@@ -210,7 +210,7 @@ The same rules apply when both boards are individually symmetric across a diagon
 
 ### Diagonal parity
 
-Off-diagonal stars always come in symmetric pairs (one on each side of the diagonal), so there is always an *even* number of stars off the diagonal. That means the number of stars **on** the diagonal must have the same parity (even or odd) as the board size `N`.
+Off-diagonal stars always come in symmetric pairs (one on each side of the diagonal), so there is always an *even* number of stars off the diagonal. That means the number of stars **on** the diagonal must have the same parity (even or odd) as the board size *N*.
 
 <a href="index.html?book=armory&puzzle=21">
 <img src="images/diagonal_parity_one_empty.svg" width="600" alt="Diagonal parity forcing a star"></a>
@@ -249,7 +249,7 @@ Just like diagonal symmetry, any cell that touches or shares a row, column, or r
 <a href="index.html?book=armory&puzzle=26">
 <img src="images/region_contains_region.svg" width="600" alt="Region subset across boards"></a>
 
-If all empty cells of a region on one board (blue) lie inside a region on the other board (brown), the smaller region's star satisfies the larger region too — so the extra cells of the larger region must be dots.
+If all empty cells of a region on one board (blue) lie inside a region on another board (brown), the smaller region's star satisfies the larger region too — so the extra cells of the larger region must be dots.
 
 <a href="index.html?book=armory&puzzle=27">
 <img src="images/double_subset.svg" width="600" alt="Pair of regions contained in another pair"></a>
@@ -290,7 +290,7 @@ Two touching regions on the same board can be treated as one combined unit holdi
 
 Pick two non-overlapping units **A** and **B** (each a row, column, or region; together they hold 2 stars), and a third unit **C** whose open cells all lie inside A ∪ B (reaching into both). Since C uses 1 of the pair's 2 stars, the leftover cells `(A ∪ B) \ C` form an implied region holding **exactly 1 star**.
 
-You can treat that implied region just like any drawn region — not only to rule out cells that see all of its candidates, but also as a subset of another unit: if all open cells of the implied region lie inside another row, column, or region (on either board), it supplies that unit's star too and rules out the rest of it.
+You can treat that implied region just like any drawn region — not only to rule out cells that see all of its candidates, but also as a subset of another unit: if all open cells of the implied region lie inside another row, column, or region (on any board), it supplies that unit's star too and rules out the rest of it.
 
 In the diagrams below, **A ∪ B** is outlined in blue, **C** is shaded brown, and the leftover is shaded cyan. (Touching pairs are Expert; non-touching pairs work identically and are Grandmaster.)
 
@@ -307,12 +307,12 @@ In the diagrams below, **A ∪ B** is outlined in blue, **C** is shaded brown, a
 <a href="index.html?book=armory&puzzle=40">
 <img src="images/region_algebra_row_region.svg" width="600" alt="Row and region minus cross-board region"></a>
 
-**Row + region, minus cross-board region:** Row 5 and a Board 2 region (blue) minus the brown Board 1 region leave 1 star in C3, D3, C5, and D5. C4 touches all four, so C4 must be a dot.
+**Row + region, minus cross-board region:** Row 5 and a Board 2 region (blue), minus the brown Board 1 region, leave 1 star in C3, D3, C5, and D5. C4 touches all four, so C4 must be a dot.
 
 <a href="index.html?book=armory&puzzle=41">
 <img src="images/region_algebra_rows_region.svg" width="600" alt="Two rows minus region"></a>
 
-**Two rows, minus region:** Rows 1 and 2 (blue) minus the brown Board 1 region (open at C1 and E2) leave 1 star in B1 and A2. B3 conflicts with both, so B3 must be a dot.
+**Two rows, minus region:** Rows 1 and 2 (blue), minus the brown Board 1 region (open at C1 and E2), leave 1 star in B1 and A2. B3 conflicts with both, so B3 must be a dot.
 
 ---
 
@@ -375,7 +375,7 @@ A few examples of how those rules look on regionless boards:
 <a href="index.html?book=armory_regionless&puzzle=14">
 <img src="images/regionless_region_algebra.svg" width="600" alt="Regionless region algebra"></a>
 
-**Region algebra** uses rows and columns only: rows 2 and 4 (blue) hold 2 stars, column F (brown) sits inside them, leaving 1 star for the four cyan cells — all touched by B3, so B3 must be a dot.
+**Region algebra** uses rows and columns only: rows 2 and 4 (blue) hold 2 stars and column F (brown) sits inside them, leaving 1 star for the four cyan cells — all touched by B3, so B3 must be a dot.
 
 ---
 

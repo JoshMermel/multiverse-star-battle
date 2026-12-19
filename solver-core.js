@@ -1,5 +1,6 @@
 import { CELL, HINT_COLOR, HINT_SOURCE_VARIANTS, TILE_OUTLINE_COLORS } from './constants.js';
 import { getNeighbors8, cellsAdjacent, rowIndices, colIndices, isRegionlessBoard, mirrorMaps } from './geometry.js';
+import { getHintMeta } from './solver-hint-meta.js';
 
 // _enumerateUnitCompletions bails out (returns null, same as "already at
 // quota" -- every caller already treats that as "this unit contributes
@@ -663,9 +664,10 @@ export class PuzzleSolver {
       const { key, fn } = rules[i];
       const hints = fn();
       if (!hints || hints.length === 0) continue;
-      // Tag each hint with its rule so getNudge (solver-nudges.js) can pick
-      // that rule's nudge wording / exemption.
-      for (const h of hints) h.ruleKey = key;
+      // Tag each hint with its rule + display metadata so getNudge
+      // (solver-nudges.js) and the hint toast header (renderer.js) both know
+      // which technique produced it.
+      this._tagHintMeta(hints, key);
 
       this.currentHintType  = key;
       this.currentHintIndex = 0;
@@ -730,7 +732,7 @@ export class PuzzleSolver {
       if (key === 'fromSolution') continue;
       const nextHints = fn();
       if (!nextHints || nextHints.length === 0) continue;
-      for (const h of nextHints) h.ruleKey = key;
+      this._tagHintMeta(nextHints, key);
       applicableSeen++;
       const fresh = nextHints.filter(h => !this._isRedundantPadding(batch[0], h));
       if (fresh.length === 0) continue;
@@ -740,6 +742,20 @@ export class PuzzleSolver {
     return batch;
   }
 
+
+  _tagHintMeta(hints, key) {
+    const meta = getHintMeta(key, this.starsPerGroup);
+    for (const h of hints) {
+      h.ruleKey = key;
+      if (meta?.title) {
+        h.title = meta.title;
+        if (meta.doc && meta.anchor) {
+          h.guideDoc = meta.doc;
+          h.guideAnchor = meta.anchor;
+        }
+      }
+    }
+  }
 
   // --- Hint Formatters ---
 

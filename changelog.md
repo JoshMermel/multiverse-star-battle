@@ -17,7 +17,7 @@
 
 ## 2026-12-07 — Equal Area overhaul, installable app, and polish
 
-- **Equal Area books overhauled**: 6×6, 8×8, and 9×9 Equal Area each now have full 1,000-puzzle difficulty ladders with a much gentler on-ramp (9×9 starts at Beginner; 6×6 and 8×8 start at Medium) instead of jumping straight into Expert.
+- **Equal Area books overhauled**: 6×6, 8×8, and 9×9 Equal Area now each have full 1,000-puzzle difficulty ladders with a much gentler on-ramp (9×9 starts at Beginner; 6×6 and 8×8 start at Medium) instead of jumping straight into Expert.
 - **Installable app & Auto dark mode**: Multiverse Star Battle can now be installed to your Home Screen or Dock as a standalone app, and **Color scheme** in Settings defaults to **Auto** to match your device's light/dark setting.
 - **Daily results sharing**: Solving all of today's Daily puzzles now offers a **Share** button (on the win banner and in Browse Puzzles) to copy a spoiler-free summary with your times.
 - **Browse jump bar**: Large books now show section pills (Beginner / Medium / Hard / Expert) or page jumps in Browse Puzzles so you don't have to scroll through hundreds of puzzles.

@@ -115,6 +115,8 @@ export function applyMultiStarLineRules(PuzzleSolver) {
     const hints = [];
     for (const { unit, forcedStars, forcedDots, scopeBoardIdx } of candidates) {
       const subject = lead ? this._unitRef(unit) : this._unitRefCap(unit);
+      const remNeeded = this.starsPerGroup - unit.indices.filter(i => this.vState(i) === CELL.STAR).length;
+      const remStarsPhrase = remNeeded === 1 ? 'its remaining star' : 'its remaining stars';
       const hintBoardIdx = level === 'strong' && this.boardIndices.length > 1
         ? undefined
         : (level === 'intermediate' ? scopeBoardIdx : unit.boardIdx);
@@ -124,7 +126,7 @@ export function applyMultiStarLineRules(PuzzleSolver) {
 
       if (forcedStars.length > 0) {
         hints.push({
-          description: `${lead}${subject} cannot fit its remaining stars unless the marked ${forcedStars.length === 1 ? 'cell holds a star' : 'cells all hold stars'}.`,
+          description: `${lead}${subject} cannot fit ${remStarsPhrase} unless the marked ${forcedStars.length === 1 ? 'cell holds a star' : 'cells all hold stars'}.`,
           highlights: [],
           marks: forcedStars.map(idx => ({ idx, color: HINT_COLOR.TARGET_STAR })),
           boardIdx: hintBoardIdx,
@@ -141,7 +143,7 @@ export function applyMultiStarLineRules(PuzzleSolver) {
       // go there.
       if (forcedDots.length > 0) {
         hints.push({
-          description: `${lead}${subject} cannot fit its remaining stars if a star goes at ${forcedDots.length === 1 ? 'the marked cell' : 'any of the marked cells'}.`,
+          description: `${lead}${subject} cannot fit ${remStarsPhrase} if a star goes at ${forcedDots.length === 1 ? 'the marked cell' : 'any of the marked cells'}.`,
           highlights: [],
           marks: forcedDots.map(idx => ({ idx, color: HINT_COLOR.TARGET })),
           boardIdx: hintBoardIdx,
@@ -332,7 +334,8 @@ export function applyMultiStarLineRules(PuzzleSolver) {
 
         candidates.push({
           boardIdx: level === 'strong' && this.boardIndices.length > 1 ? undefined : boardIdx,
-          description: this._withLead(this._levelLead(level), `${this._cap(this._lineName(kind, lineIdx))} (amber-outlined) still needs ${needed} star${needed === 1 ? '' : 's'}. The ${this._colorsPhrase(colors)} always put${combo.length === 1 ? 's' : ''} at least ${needed} there — so ${this._lineName(kind, lineIdx)} cannot hold a star anywhere else.`),
+          description: `${this._cap(this._lineName(kind, lineIdx))} (amber-outlined) still needs ${needed} star${needed === 1 ? '' : 's'}. `
+            + this._withLead(this._levelLead(level), `The ${this._colorsPhrase(colors)} always put${combo.length === 1 ? 's' : ''} at least ${needed} there — so ${this._lineName(kind, lineIdx)} cannot hold a star anywhere else.`),
           highlights: [],
           marks: targets.map(idx => ({ idx, color: HINT_COLOR.TARGET })),
           // Outline the matched regions (each in its own color) instead of filling their
@@ -729,11 +732,12 @@ export function applyMultiStarLineRules(PuzzleSolver) {
       // explicitly and names every region by its outline color, instead of
       // asserting the "own region" claim as if it stood alone.
       const starsText = k => `${k} star${k === 1 ? '' : 's'}`;
+      const allLineStars = lineNeeded === 2 ? 'both stars' : `all ${lineNeeded} stars`;
       const lineName = this._lineName(lineKind, lineIdx);
-      const restText = side === 'outside' ? `, leaving ${restCount} for the rest of the region` : '';
+      const restText = side === 'outside' ? `, leaving ${starsText(restCount)} for the rest of the region` : '';
       const description = this._withLead(this._levelLead(level), comboUnits.length === 1
         ? `The ${ownColor}-outlined region puts exactly ${starsText(lineCount)} in ${lineName} (amber-outlined)${restText}, and every way to do that includes the marked ${cellWord}.`
-        : `The ${this._colorsPhrase(colors)} supply all ${lineNeeded} stars ${lineName} (amber-outlined) still needs, so the ${ownColor}-outlined region puts exactly ${starsText(lineCount)} in ${lineName}${restText} — every way to do that includes the marked ${cellWord}.`);
+        : `The ${this._colorsPhrase(colors)} supply ${allLineStars} ${lineName} (amber-outlined) still needs, so the ${ownColor}-outlined region puts exactly ${starsText(lineCount)} in ${lineName}${restText} — every way to do that includes the marked ${cellWord}.`);
 
       return {
         boardIdx: level === 'strong' && this.boardIndices.length > 1 ? undefined : boardIdx,
@@ -857,8 +861,8 @@ export function applyMultiStarLineRules(PuzzleSolver) {
 
       candidates.push({
         boardIdx: undefined,
-        description: this._withLead(this._levelLead('strong'), `${this._cap(this._lineName(kind, lineIdx))} (amber-outlined) still needs ${needed} `
-          + `star${needed === 1 ? '' : 's'}. The ${this._colorsPhraseWithBoards(combo.map(e => e.unit), colors)} always `
+        description: `${this._cap(this._lineName(kind, lineIdx))} (amber-outlined) still needs ${needed} star${needed === 1 ? '' : 's'}. `
+          + this._withLead(this._levelLead('strong'), `The ${this._colorsPhraseWithBoards(combo.map(e => e.unit), colors)} always `
           + `put${combo.length === 1 ? 's' : ''} at least ${needed} there between them — so ${this._lineName(kind, lineIdx)} cannot hold a star anywhere else.`),
         highlights: [],
         marks: targets.map(idx => ({ idx, color: HINT_COLOR.TARGET })),
@@ -964,8 +968,8 @@ export function applyMultiStarLineRules(PuzzleSolver) {
         // of just this one -- the "combined with a region on another
         // board" clause used to leave that other region (and which board
         // it's on) unstated and unoutlined entirely.
-        description: this._withLead(this._levelLead('strong'), `The ${this._colorsPhraseWithBoards(comboUnits, colors)} supply all ${lineNeeded} stars ${this._lineName(lineKind, lineIdx)} (amber-outlined) still needs, `
-          + `so the ${ownColor}-outlined region puts exactly ${lineCount} star${lineCount === 1 ? '' : 's'} in ${this._lineName(lineKind, lineIdx)}${side === 'outside' ? `, leaving ${restCount} for the rest of the region` : ''} `
+        description: this._withLead(this._levelLead('strong'), `The ${this._colorsPhraseWithBoards(comboUnits, colors)} supply ${lineNeeded === 2 ? 'both stars' : `all ${lineNeeded} stars`} ${this._lineName(lineKind, lineIdx)} (amber-outlined) still needs, `
+          + `so the ${ownColor}-outlined region puts exactly ${lineCount} star${lineCount === 1 ? '' : 's'} in ${this._lineName(lineKind, lineIdx)}${side === 'outside' ? `, leaving ${restCount} star${restCount === 1 ? '' : 's'} for the rest of the region` : ''} `
           + `— every way to do that includes the marked ${cellWord}.`),
         highlights: [],
         marks: forcedCells.map(idx => ({ idx, color: HINT_COLOR.TARGET_STAR })),
@@ -1072,8 +1076,10 @@ export function applyMultiStarLineRules(PuzzleSolver) {
       const outlineFor = (u, color) => (level === 'intermediate' && u.boardIdx === undefined && scopeBoardIdx !== null)
         ? [{ indices: u.indices, color, boardIdx: scopeBoardIdx }]
         : this._outlineEntriesFor(u, color);
+      const remNeeded = this.starsPerGroup - unit.indices.filter(i => this.vState(i) === CELL.STAR).length;
+      const remStarsWord = remNeeded === 1 ? 'remaining star' : 'remaining stars';
       return {
-        description: `${lead}every way to place ${coloredRef(unit, 'blue')}'s remaining stars completely fills ${coloredRef(other, 'brown')}, so ${this._unitRef(other)} cannot hold a star anywhere else.`,
+        description: this._withLead(lead, `Every way to place ${coloredRef(unit, 'blue')}'s ${remStarsWord} completely fills ${coloredRef(other, 'brown')}, so it cannot hold a star anywhere else.`),
         highlights: [],
         marks: targets.map(idx => ({ idx, color: HINT_COLOR.TARGET })),
         boardIdx: level === 'strong' && this.boardIndices.length > 1

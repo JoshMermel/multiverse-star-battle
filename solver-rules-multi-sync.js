@@ -371,7 +371,7 @@ export function applyMultiStarSyncRules(PuzzleSolver) {
     candidates.sort((a, b) => (a.onlyA[0] ?? 0) - (b.onlyA[0] ?? 0));
     return candidates.map(({ regA, regB, shared, onlyA, onlyB, boardA, boardB }) => ({
       boardIdx: undefined,
-      description: `Partial overlap: The 2 outlined regions mostly overlap, and their non-overlapping cells all touch one another.`,
+      description: `The 2 outlined regions mostly overlap, and their non-overlapping cells all touch one another.`,
       // The overlap's empty cells, shaded on both boards -- same treatment
       // as the 1★ hintPartialOverlap.
       highlights: shared.map(idx => ({ idx, color: HINT_SOURCE_VARIANTS[2], boards: [boardA, boardB] })),

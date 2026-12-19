@@ -735,7 +735,22 @@ export function applyRenderer(GameClass) {
       }
     }
 
-    this.showToast(hint.description, "hint", 30000);
+    let header = null;
+    if (!hint.isNudge && hint.title) {
+      let guideUrl = null;
+      if (hint.guideDoc && hint.guideAnchor) {
+        const currentParams = new URLSearchParams(window.location.search);
+        const backBook = currentParams.get('book');
+        const backPuzzle = currentParams.get('puzzle');
+        const backQuery = (backBook && backPuzzle)
+          ? `&book=${encodeURIComponent(backBook)}&puzzle=${encodeURIComponent(backPuzzle)}`
+          : '';
+        guideUrl = `doc.html?file=${encodeURIComponent(hint.guideDoc)}${backQuery}#${encodeURIComponent(hint.guideAnchor)}`;
+      }
+      header = { title: hint.title, guideUrl };
+    }
+
+    this.showToast(hint.description, "hint", 30000, null, header);
   };
 
   // Draws one colored, inset-bordered overlay box per { topLeftIdx, color }
@@ -915,12 +930,37 @@ export function applyRenderer(GameClass) {
 
   // --- Toast Notifications ---
 
-  // Show a dismissible toast notification, optionally with an inline action button.
-  p.showToast = function (message, type = 'info', duration = 2000, action = null) {
+  // Show a dismissible toast notification, optionally with an inline action button
+  // and/or a structured header ({ title, guideUrl }) for technique hints.
+  p.showToast = function (message, type = 'info', duration = 2000, action = null, header = null) {
     const toast = document.getElementById('toast');
     this.activeToastType = type;
     toast.textContent = '';
-    toast.appendChild(document.createTextNode(message));
+    if (header?.title) {
+      const headerEl = document.createElement('div');
+      headerEl.className = 'toast-header';
+      const titleEl = document.createElement('span');
+      titleEl.className = 'toast-title';
+      titleEl.textContent = header.title;
+      headerEl.appendChild(titleEl);
+      if (header.guideUrl) {
+        const link = document.createElement('a');
+        link.className = 'toast-guide-link';
+        link.href = header.guideUrl;
+        link.target = '_blank';
+        link.rel = 'noopener noreferrer';
+        link.textContent = 'Guide \u2197';
+        link.addEventListener('click', (e) => e.stopPropagation());
+        headerEl.appendChild(link);
+      }
+      toast.appendChild(headerEl);
+      const bodyEl = document.createElement('div');
+      bodyEl.className = 'toast-body';
+      bodyEl.textContent = message;
+      toast.appendChild(bodyEl);
+    } else {
+      toast.appendChild(document.createTextNode(message));
+    }
     if (action?.label && typeof action.onClick === 'function') {
       const btn = document.createElement('button');
       btn.type = 'button';
@@ -934,6 +974,7 @@ export function applyRenderer(GameClass) {
     }
     toast.className = '';
     toast.classList.add(`toast-${type}`, 'toast-hidden');
+    if (header?.title) toast.classList.add('toast-rich');
     void toast.offsetHeight;
     toast.classList.remove('toast-hidden');
     this.toastBirthTime = Date.now();

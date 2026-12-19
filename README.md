@@ -45,6 +45,7 @@ you'll arrive at the only unique solution.
 ├── pdf-writer.js           # Zero-dependency binary PDF generator
 ├── solver.js               # Barrel: assembles PuzzleSolver from the pieces below
 ├── solver-core.js          # PuzzleSolver: precompute, getHint() dispatch, symmetry detection
+├── solver-hint-meta.js     # Display names and guide-section anchors per hint rule
 ├── solver-nudges.js        # Incremental hint nudges (outline-only first press)
 ├── solver-rules-common.js  # Hint rules shared by 1★ and 2★+ puzzles
 ├── solver-rules-single.js  # 1★-only hint rules
@@ -105,8 +106,8 @@ Describes the available puzzle books:
 
 ### `data/<catId>.csv`
 
-one puzzle per row, in the following csv format: 
-`name,N,board_1,board_2,solution,score,tier,is_solved` . e.g.:
+One puzzle per row, in the following CSV format:
+`name,N,board_1,board_2,solution,score,tier,is_solved`, e.g.:
 
 ```csv
 puzzle_1,8,CCCCEEEECCCCCEEECCFCFEBEGFFCFBBBGFFFFFBDGFFFFAADHHFAAAAAHHAAAAAA,FFFFCCCCFFFCCCHHFFCCCHHHAACCHHHHAACGDHEEAAAGGEEEAAGGGEEEBBBGEEEE,.....x....x...........x.x...........x..........x...x.....x......,15,Beginner,True
@@ -116,7 +117,7 @@ puzzle_2,8,BCCCCCCEBBBHHCCEGBBHHCAAGGBDHAAAGGDDDDAAGDDDDDAAGFDDDDAAFFDDDDAA,AACC
 - `N` — board size (N×N grid with N regions per board)
 - `board_1` / `board_2` — flat strings of length N², one character per cell; cells sharing a character belong to the same region
 - `solution` — flat string of length N²; `x` marks a star, `.` marks empty
--  everything else - unused metadata.
+- Everything else — optional metadata (`tier` is used for section headers in Browse Puzzles).
 
 For other board counts, add or omit board_n columns from the csv header.
 
@@ -147,7 +148,7 @@ both boards; `mono` produces standalone single-board puzzles instead, and
 | `super_symmetric` | One symmetric board paired with its own rotation or reflection |
 | `letter_pair` | Two boards whose regions form letter shapes (requires `--char1` and `--char2`) |
 | `voting_district_pair` | Two boards where all regions contain the same number of cells |
-| `sudoku_pair` | Two boards one of them looks like a classic sudoku grid |
+| `sudoku_pair` | Two boards, one of which looks like a classic Sudoku grid |
 | `mono` | A single standalone board (classic, non-multiverse Star Battle) with a unique solution |
 | `solution_first_pair` | N boards (`--board-count`, default 2) built outward from a shared solution rather than matched after the fact |
 
@@ -163,11 +164,11 @@ those seeds until the board is full. Then they use an OR-Tools CP-SAT model to
 find all valid star placements.
 
 Each **comparator** takes one or more generators, and uses it/them to produce
-pairs of boards with exactly one solution. Like Generators, these work in
+pairs of boards with exactly one solution. Like generators, these work in
 different ways to achieve different styles of puzzle.
 
 There is also a solution-first generator + comparator, which work differently.
-These start from a solution and build boards around it; shifting boundaries
+These start from a solution and build boards around it, shifting boundaries
 around to make the solution unique.
 
 ---
@@ -190,7 +191,7 @@ application made during the solve.
 | **Beginner**    | Only empty cell in a unit; propagate from placed star; domino/triomino shadows |
 | **Medium**      | Region candidates seen by external cells; 2-unit/region sync |
 | **Hard**        | 3-unit sync; disjoint row/column sets; region-contains-region |
-| **Symmetry**    | rules that require noticing global symmetries of the solution |
+| **Symmetry**    | Rules that require noticing global symmetries of the solution |
 | **Expert**      | 3-disjoint sets; cross-board region pinning; partial overlap; half-lookahead |
 | **Grandmaster** | Full lookahead 1–3 stages deep |
 
@@ -224,7 +225,7 @@ supporting scripts) is in [`tools/books/README.md`](tools/books/README.md).
 
 ## Hint System (`solver.js`)
 
-`PuzzleSolver` is a js implementation of the scorer which reads the game's live
+`PuzzleSolver` is a JavaScript implementation of the scorer that reads the game's live
 state. `solver.js` is a thin barrel file that assembles `PuzzleSolver` from
 `solver-core.js` (precompute, symmetry detection, the `getHint()` dispatcher)
 plus the rule-mixin files (`solver-rules-common.js`,
@@ -259,7 +260,7 @@ Thank you to brennerd, whose [star battle android
 app](https://play.google.com/store/apps/details?id=com.brennerd.grid_puzzle.star_battle)
 is what got me into Star Battle in the first place.
 
-Thank you to Jim Bumbardner (KrazyDad), whose [video
+Thank you to Jim Bumgardner (KrazyDad), whose [video
 series](https://www.youtube.com/playlist?list=PLgs13YmhqEijgfADBtPesxGGfpykSrFs7)
 on puzzle construction got me inspired to work on this project.
 

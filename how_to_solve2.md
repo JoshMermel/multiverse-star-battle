@@ -1,6 +1,6 @@
 # How to Solve, Part 2 (2★+)
 
-A guide to the solving techniques used by the Hint system on **multi-star** Multiverse Star Battle puzzles (2, 3, or more stars per row, column, and region; no two stars touching, even diagonally).
+A guide to the solving techniques used by the Hint system on **multi-star** Multiverse Star Battle puzzles (2, 3, or more stars per row, column, and region on every board; no two stars touching, even diagonally).
 
 - New to the game or playing 1★? Start with [How to Solve (1★)](how_to_solve.md).
 - Playing a 2★+ regionless book? Jump to [Regionless boards](#regionless) below.
@@ -17,20 +17,20 @@ Click any diagram to open that exact puzzle in the game.
 <a href="index.html?book=armory2&puzzle=1">
 <img src="images/multi_only_empty.svg" width="600" alt="Multi-star only empty"></a>
 
-If a row, column, or region still needs `K` stars and has exactly `K` empty cells left, all of them must be stars. Here, the outlined region on Board 2 needs 1 more star and only H9 is open, so H9 must be a star.
+If a row, column, or region still needs *K* stars and has exactly *K* empty cells left, all of them must be stars. Here, the outlined region on Board 2 needs 1 more star and only H9 is open, so H9 must be a star.
 
 ### Adjacency & solved units
 
 <a href="index.html?book=armory2&puzzle=2">
 <img src="images/multi_adjacency.svg" width="600" alt="Multi-star adjacency"></a>
 
-Stars still cannot touch each other, even diagonally (here A4 rules out A3, B3, B4, A5, B5). A row, column, or region only clears its remaining empty cells once it reaches its **full** star quota (2★, 3★, etc.), not after its first star.
+Stars still cannot touch each other, even diagonally (here A4 rules out A3, B3, B4, A5, and B5). A row, column, or region only clears its remaining empty cells once it reaches its **full** star quota (2★, 3★, etc.), not after its first star.
 
 ---
 
 ## Unit placement forced
 
-When a unit still needs `K` stars, look at all valid ways to place `K` non-touching stars in its remaining empty cells:
+When a unit still needs *K* stars, look at all valid ways to place *K* non-touching stars in its remaining empty cells:
 - Any cell that is a star in **every** valid completion must be a star.
 - Any cell that is a star in **no** valid completion — or that touches a star in every valid completion — must be a dot.
 
@@ -58,14 +58,14 @@ The Hint system checks completions at three levels of thoroughness:
 
 ## Band tiles
 
-Any 2×2 block can hold at most 1 star. If an adjacent pair of rows or columns still needs `K` stars and its empty cells partition cleanly into `K` non-overlapping 2×2 **tiles**, then every tile holds **exactly one star**.
+Any 2×2 block can hold at most 1 star. If an adjacent pair of rows or columns still needs *K* stars and its empty cells partition cleanly into *K* non-overlapping 2×2 **tiles**, then every tile holds **exactly one star**.
 
 ### Single-empty tile
 
 <a href="index.html?book=armory2&puzzle=6">
 <img src="images/multi_tile_single_empty.svg" width="600" alt="Tile with one empty cell"></a>
 
-Rows 3 and 4 need 3 stars and split into 3 tiles. The leftmost tile has only one empty cell left (C3), so C3 must be a star.
+Rows 3 and 4 need 3 stars and split into 3 tiles. The leftmost tile has only one empty cell (C3), so C3 must be a star.
 
 ### Two-empty tile dot
 
@@ -111,7 +111,7 @@ Two confirmed tiles from separate column-pairs both sit inside rows 9 and 10, ac
 
 ## Region & line tiles
 
-A single region, row, or column needing `K` stars can also be split into `K` non-overlapping 2×2-bounded tiles (each holding exactly 1 star).
+A single region, row, or column needing *K* stars can also be split into *K* non-overlapping 2×2-bounded tiles (each holding exactly 1 star).
 
 <a href="index.html?book=armory2&puzzle=24">
 <img src="images/multi_region_tile_dots.svg" width="600" alt="Region tile dots"></a>
@@ -165,7 +165,7 @@ Non-adjacent columns L and N need 4 stars between them, matched by two 2-star re
 
 ## Region/line quota fill & partitions
 
-Even when a region extends outside a row or column, every valid completion of that region may still be guaranteed to place at least `g` stars *inside* that line.
+Even when a region extends outside a row or column, every valid completion of that region may still be guaranteed to place at least *g* stars *inside* that line.
 
 <a href="index.html?book=armory2&puzzle=15">
 <img src="images/multi_region_line_quota_fill.svg" width="600" alt="Region/line quota fill"></a>
@@ -191,7 +191,7 @@ Even when a region extends outside a row or column, every valid completion of th
 
 ## Symmetry & unit-completion deductions
 
-- **Symmetry:** All 1★ symmetry rules (copying stars/dots, mirror-conflict dots, and diagonal parity — using total stars `N × stars_per_unit`) carry over. The one difference: sharing a row, column, or region with a cell's own symmetric image is only a conflict if that unit has **room for at most 1 more star** (touching its own mirror is still always a conflict).
+- **Symmetry:** All 1★ symmetry rules (copying stars/dots, mirror-conflict dots, and diagonal parity — using the puzzle's total star count) carry over. The one difference: sharing a row, column, or region with a cell's own symmetric image is only a conflict if that unit has **room for at most 1 more star** (touching its own mirror is still always a conflict).
 - **Unit completion satisfies other unit:** If every valid completion of one unit's remaining stars completely fills some other row, column, or region, any cells of that other unit outside the first must be dots.
 
 ---
@@ -253,7 +253,7 @@ Treat two touching regions on the same board as one combined unit holding their 
 
 ### Region algebra
 
-Two non-overlapping units **A** and **B** (blue) hold `2 × stars_per_unit` stars together; a third unit **C** (brown) lies completely inside A ∪ B and takes `stars_per_unit` stars, leaving an implied region of `stars_per_unit` stars in the cyan leftover (which can force placements, rule out adjacent cells, or act as a subset of another row, column, or region).
+Two non-overlapping units **A** and **B** (blue) together hold twice the per-unit star quota; a third unit **C** (brown) lies completely inside A ∪ B and takes one unit's quota, leaving an implied region with one unit's worth of stars in the cyan leftover (which can force placements, rule out adjacent cells, or act as a subset of another row, column, or region).
 
 <a href="index.html?book=armory2&puzzle=20">
 <img src="images/multi_region_algebra.svg" width="600" alt="Two regions minus cross-board region"></a>
@@ -263,12 +263,12 @@ Two non-overlapping units **A** and **B** (blue) hold `2 × stars_per_unit` star
 <a href="index.html?book=armory2&puzzle=34">
 <img src="images/multi_region_algebra_row_region.svg" width="600" alt="Row and region minus cross-board region"></a>
 
-**Row + region, minus cross-board region:** Row 1 plus a Board 1 region (blue, 4 stars) minus Board 2's brown region (2 stars) leave 2 stars in the cyan cells, ruling out B2.
+**Row + region, minus cross-board region:** Row 1 and a Board 1 region (blue, 4 stars), minus Board 2's brown region (2 stars), leave 2 stars in the cyan cells, ruling out B2.
 
 <a href="index.html?book=armory2&puzzle=35">
 <img src="images/multi_region_algebra_cols_region.svg" width="600" alt="Two columns minus region"></a>
 
-**Two columns, minus region:** Columns E and F (blue, 4 stars) minus Board 2's brown region (2 stars) leave 2 stars in the cyan cells, ruling out F6.
+**Two columns, minus region:** Columns E and F (blue, 4 stars), minus Board 2's brown region (2 stars), leave 2 stars in the cyan cells, ruling out F6.
 
 ---
 

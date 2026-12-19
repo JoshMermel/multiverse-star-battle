@@ -534,6 +534,8 @@ export function applyInput(GameClass) {
       // here (pointerup fires before the click handler) would make it
       // look like the hint had been dismissed. getHint() clears it itself.
       if (e.target.closest('.ctrl-hint')) return;
+      // Keep the hint visible when opening its Guide link in a new tab.
+      if (e.target.closest('.toast-guide-link')) return;
 
       this.clearHintUI();
       const isWinToast = document.getElementById('toast').classList.contains('toast-win');

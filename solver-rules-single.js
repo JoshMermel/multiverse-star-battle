@@ -451,7 +451,7 @@ export function applySingleStarRules(PuzzleSolver) {
     candidates.sort((a, b) => (a.shared[0] ?? 0) - (b.shared[0] ?? 0));
     return candidates.map(({ regA, regB, shared, onlyA, onlyB, boardA, boardB }) => ({
       boardIdx: undefined,
-      description: `Partial overlap: The 2 outlined regions mostly overlap, and their non-overlapping cells all conflict with one another.`,
+      description: `The 2 outlined regions mostly overlap, and their non-overlapping cells all conflict with one another.`,
       // The overlap's non-dot cells, shaded on both boards so the shared
       // area is visible wherever the player looks -- the outlines alone
       // only show it implicitly, as the place the two shapes coincide.
@@ -670,7 +670,7 @@ export function applySingleStarRules(PuzzleSolver) {
         const idx   = diagEmpties[0];
         const color = needStar ? HINT_COLOR.TARGET_STAR : HINT_COLOR.TARGET;
         results.push({
-          description: `${reason}, so it needs an ${parity} number of stars — this cell ${needStar ? 'is a star' : 'cannot hold a star'}.`,
+          description: `${reason}, so the diagonal needs an ${parity} number of stars — this cell ${needStar ? 'must be a star' : 'cannot hold a star'}.`,
           highlights: diagIndices.filter(i => this.vState(i) === CELL.STAR)
             .map(i => ({ idx: i, color: HINT_COLOR.SOURCE })),
           marks: [{ idx, color }],
@@ -700,7 +700,7 @@ export function applySingleStarRules(PuzzleSolver) {
         }));
         if (!allSeeEachOther) return;
         results.push({
-          description: `${reason}, so it needs an ${parity} number of stars — no other cell on it can hold a star.`,
+          description: `${reason}, so the diagonal needs an ${parity} number of stars — no other cell on the diagonal can hold a star.`,
           highlights: diagIndices.filter(i => this.vState(i) === CELL.STAR)
             .map(i => ({ idx: i, color: HINT_COLOR.SOURCE })),
           marks: diagEmpties.map(i => ({ idx: i, color: HINT_COLOR.TARGET })),

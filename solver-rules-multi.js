@@ -97,7 +97,7 @@ export function applyMultiStarRules(PuzzleSolver) {
         const idx = diagEmpties[0];
         const color = needStar ? HINT_COLOR.TARGET_STAR : HINT_COLOR.TARGET;
         results.push({
-          description: `${reason}, so it needs an ${parity} number of stars — this cell ${needStar ? 'is a star' : 'cannot hold a star'}.`,
+          description: `${reason}, so the diagonal needs an ${parity} number of stars — this cell ${needStar ? 'must be a star' : 'cannot hold a star'}.`,
           highlights: diagIndices.filter(i => this.vState(i) === CELL.STAR)
             .map(i => ({ idx: i, color: HINT_COLOR.SOURCE })),
           marks: [{ idx, color }],
@@ -110,7 +110,7 @@ export function applyMultiStarRules(PuzzleSolver) {
         ));
         if (!allIncompatible) return;
         results.push({
-          description: `${reason}, so it needs an ${parity} number of stars — no other cell on it can hold a star.`,
+          description: `${reason}, so the diagonal needs an ${parity} number of stars — no other cell on the diagonal can hold a star.`,
           highlights: diagIndices.filter(i => this.vState(i) === CELL.STAR)
             .map(i => ({ idx: i, color: HINT_COLOR.SOURCE })),
           marks: diagEmpties.map(i => ({ idx: i, color: HINT_COLOR.TARGET })),
