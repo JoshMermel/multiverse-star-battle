@@ -33,6 +33,7 @@ you'll arrive at the only unique solution.
 ├── renderer.js             # Rendering logic for the DOM
 ├── history.js              # Undo/redo management
 ├── rules.js                # Game logic, win/error detection
+├── sound.js                # Procedural Web Audio sound effects (zero audio files)
 ├── storage.js              # Saving and loading to local/remote storage
 ├── safe-storage.js         # localStorage wrapper that never throws
 ├── constants.js            # Shared constants

@@ -48,6 +48,7 @@ const APP_SHELL = [
   './keybindings.js',
   './puzzle-loader.js',
   './rules.js',
+  './sound.js',
   './history.js',
   './storage.js',
   './solver.js',

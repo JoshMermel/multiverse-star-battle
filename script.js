@@ -10,6 +10,7 @@ import { applyPrint } from './print.js';
 import { applyPuzzleLoader } from './puzzle-loader.js';
 import { applyRules } from './rules.js';
 import { applyHistory } from './history.js';
+import { sound } from './sound.js';
 
 // Daily puzzle tier labels, in slot order (slot 1 = beginner, ... slot 4 =
 // expert). Single source of truth for both the label -> slot and
@@ -388,6 +389,7 @@ class StarBattleGame {
     if (this.voidCells?.has(idx)) return;
     if (!this.isDragging || this.draggedIndices.includes(idx)) return;
     this.draggedIndices.push(idx);
+    sound.dragTick(this.draggedIndices.length - 1);
     this._getCellsByIndex(idx).forEach(cell => {
       cell.classList.add('cell-drag-highlight');
     });
@@ -471,6 +473,9 @@ class StarBattleGame {
         return [idx, fromColor ? makeMark(picked, markTexture(mark)) : makeMark(markColor(mark), picked)];
       });
     this._setHighlights(next);
+    if (next.length === 1) {
+      if (erase) sound.clear(); else sound.dot();
+    }
   }
 
   // Write marks, given as [index, mark] pairs, as ONE undoable event. Marks
@@ -556,8 +561,22 @@ class StarBattleGame {
       this._renderHighlightForIndex(idx);
     }
 
-    this.validate({ suppressWinToast, debounceMs: delay });
+    const result = this.validate({ suppressWinToast, debounceMs: delay });
     this.saveCurrentState();
+
+    if (!result?.isNewWin) {
+      if (type === CELL.STAR) {
+        if (result?.errorIndices?.has(idx)) {
+          sound.conflict();
+        } else {
+          sound.star();
+        }
+      } else if (type === CELL.DOT) {
+        sound.dot();
+      } else if (type === CELL.NONE) {
+        sound.clear();
+      }
+    }
   }
 
   // --- Hints ---

@@ -4,6 +4,7 @@ import { CELL } from './constants.js';
 import { safeStorage } from './safe-storage.js';
 import { parseChangelog, unseenSections, renderMarkdown } from './changelog.js';
 import { setupOfflineDownload } from './offline.js';
+import { sound } from './sound.js';
 
 // Compute jump pills for the browse modal:
 // - Multi-section books (> 1 tier section and > 60 puzzles): one pill per section header.
@@ -363,6 +364,15 @@ export function applyInput(GameClass) {
         }
       },
       { key: 'setting-show-timer', applyOnInit: true, onChange: (self, v) => self._applyShowTimer(v) },
+      {
+        key: 'setting-sound-effects',
+        defaultValue: true,
+        applyOnInit: true,
+        onChange: (_self, v, fromUser) => {
+          sound.setEnabled(v);
+          if (fromUser && v) sound.dot();
+        },
+      },
       // No apply step, same as auto-fill-dots above -- _setHoverSync reads
       // this straight off localStorage on every hover, so there's nothing
       // to (re-)apply when the toggle itself changes.
@@ -378,15 +388,16 @@ export function applyInput(GameClass) {
       { key: 'setting-aggressive-caching', applyOnInit: false, onChange: (self, v) => self._applyAggressiveCaching(v) },
     ];
 
-    for (const { key, applyOnInit, onChange } of settingsToggles) {
+    for (const { key, defaultValue = false, applyOnInit, onChange } of settingsToggles) {
       const toggle = document.getElementById(key);
-      const saved = safeStorage.getItem(key) === 'true';
+      const raw = safeStorage.getItem(key);
+      const saved = raw === null ? defaultValue : raw === 'true';
       toggle.checked = saved;
-      if (applyOnInit && onChange) onChange(this, saved);
+      if (applyOnInit && onChange) onChange(this, saved, false);
 
       toggle.addEventListener('change', () => {
         safeStorage.setItem(key, toggle.checked);
-        if (onChange) onChange(this, toggle.checked);
+        if (onChange) onChange(this, toggle.checked, true);
       });
     }
 

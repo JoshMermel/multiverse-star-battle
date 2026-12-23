@@ -1,5 +1,6 @@
 import { CELL } from './constants.js';
 import { getNeighbors8, rowIndices, colIndices, isRegionlessBoard } from './geometry.js';
+import { sound } from './sound.js';
 
 export function formatDailyShareSnippet(
   dateStr,
@@ -356,6 +357,7 @@ export function applyRules(GameClass) {
     }
 
     // Check win condition.
+    let isNewWin = false;
     if (this.isSolved() && errorIndices.size === 0) {
       this.markAsSolved();
 
@@ -379,12 +381,14 @@ export function applyRules(GameClass) {
       const winToastAlreadyVisible = toast.classList.contains('toast-win') &&
         !toast.classList.contains('toast-hidden');
       if (!suppressWinToast && !winToastAlreadyVisible) {
+        isNewWin = true;
         // A single-board puzzle has no "multiverse" to speak of -- quietly
         // demote the brag to match (still "Star Battle", just not "Multi").
         const winMessage = this.regions.length === 1
           ? "🏆 Perfect! You've solved the Universe Star Battle!"
           : "🏆 Perfect! You've solved the Multiverse Star Battle!";
         this.showToast(winMessage, "win", 15000);
+        sound.win();
 
         if (this.currentCategoryId === 'daily') {
           const solvedPuzId = this.currentPuzzleUniqueId;
@@ -394,6 +398,7 @@ export function applyRules(GameClass) {
               label: 'Share',
               onClick: () => this._shareDailyResults(snippet),
             });
+            sound.dailyComplete();
           }).catch(() => {});
         }
       }
@@ -414,6 +419,8 @@ export function applyRules(GameClass) {
         this.hideToast();
       }
     }
+
+    return { errorIndices, isNewWin };
   };
 
   // Build a spoiler-free share snippet once every Daily puzzle for today is solved;
@@ -479,10 +486,12 @@ export function applyRules(GameClass) {
     } else if (errorCount > 0) {
       const squareText = errorCount === 1 ? "square is" : "squares are";
       this.showToast(`${errorCount} ${squareText} incorrect.`, "error");
+      sound.conflict();
     } else if (this.isSolved()) {
       this.showToast("You already solved the puzzle!", "win");
     } else {
       this.showToast("So far so good!", "success");
+      sound.ok();
     }
   };
 }
