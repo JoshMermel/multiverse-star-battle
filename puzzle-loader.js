@@ -29,9 +29,13 @@ export function applyPuzzleLoader(GameClass) {
   };
 
   // Recall the last puzzle visited in a book, so returning to it resumes
-  // where the user left off instead of jumping back to puzzle 1. Daily
-  // puzzles aren't tracked this way, since "position" doesn't apply there.
+  // where the user left off instead of jumping back to puzzle 1. For Daily,
+  // slot memory is date-keyed (Boston time) and returns null once the day
+  // rolls over so loadDailyCategory starts at today's first unsolved puzzle.
   p._getRememberedPuzzleNum = function (catId) {
+    if (this.isDailyCategory(catId)) {
+      return this._getRememberedDailySlot();
+    }
     const val = parseInt(safeStorage.getItem(`sb_last_puz_${catId}`), 10);
     return Number.isInteger(val) && val > 0 ? val : 1;
   };
@@ -39,6 +43,42 @@ export function applyPuzzleLoader(GameClass) {
   // Remember the current puzzle position for a book.
   p._rememberPuzzlePosition = function (catId, puzNum) {
     safeStorage.setItem(`sb_last_puz_${catId}`, String(puzNum));
+  };
+
+  p._getRememberedDailySlot = function () {
+    const raw = safeStorage.getItem('sb_daily_slot');
+    if (!raw) return null;
+    try {
+      const parsed = JSON.parse(raw);
+      if (parsed?.date === this._getBostonDateStr()
+        && Number.isInteger(parsed.slot) && parsed.slot > 0) {
+        return parsed.slot;
+      }
+    } catch {
+      // Corrupt entry: treat as no remembered slot for today.
+    }
+    return null;
+  };
+
+  p._rememberDailySlot = function (slot) {
+    if (!Number.isInteger(slot) || slot <= 0) return;
+    safeStorage.setItem('sb_daily_slot', JSON.stringify({
+      date: this._getBostonDateStr(),
+      slot,
+    }));
+  };
+
+  // First unsolved slot (1-indexed) in today's daily set, falling back to 1
+  // (Beginner) when none or all are solved.
+  p._firstUnsolvedDailySlot = async function (daily) {
+    const solved = new Set(this._deps?.storageManager?.getSolvedList?.() ?? []);
+    if (solved.size === 0) return 1;
+    for (let i = 0; i < daily.length; i++) {
+      const id = daily[i]._cachedId ?? await this.computePuzzleId(daily[i]);
+      daily[i]._cachedId = id;
+      if (!solved.has(id)) return i + 1;
+    }
+    return 1;
   };
 
   // Get today's date in the Boston timezone as an ISO-like YYYY-MM-DD string.
@@ -191,12 +231,13 @@ export function applyPuzzleLoader(GameClass) {
   };
 
   // Load a category by ID and target puzzle index.
-  p.loadCategory = async function (catId, targetPuz = 1) {
+  p.loadCategory = async function (catId, targetPuz) {
     const token = this._nextLoadToken();
     if (this.isDailyCategory(catId)) {
-      await this.loadDailyCategory(targetPuz, token);
+      await this.loadDailyCategory(targetPuz ?? null, token);
       return;
     }
+    const requestedPuz = targetPuz ?? 1;
 
     let puzzles = this._cachedBook(catId);
     if (!puzzles) {
@@ -208,7 +249,7 @@ export function applyPuzzleLoader(GameClass) {
 
     const total = puzzles.length;
     if (total === 0) throw new Error(`Category ${catId} has no puzzles`);
-    const clampedPuz = Math.max(1, Math.min(targetPuz, total));
+    const clampedPuz = Math.max(1, Math.min(requestedPuz, total));
 
     await this.loadPuzzle(puzzles[clampedPuz - 1], catId, token);
     if (this._loadToken !== token) return;
@@ -218,7 +259,9 @@ export function applyPuzzleLoader(GameClass) {
   };
 
   // Load today's daily puzzles from all tiers (including expert on Sundays).
-  p.loadDailyCategory = async function (targetSlot = 1, token = this._nextLoadToken()) {
+  // When targetSlot is null/undefined, picks today's first unsolved tier
+  // (Beginner if none are solved yet).
+  p.loadDailyCategory = async function (targetSlot = null, token = this._nextLoadToken()) {
     // Keyed by date (not a fixed 'daily' key) so a tab left open across
     // midnight fetches fresh puzzles instead of reusing yesterday's cache.
     const cacheKey = `daily_${this._getBostonDateStr()}`;
@@ -253,9 +296,12 @@ export function applyPuzzleLoader(GameClass) {
     }
     if (this._loadToken !== token) return;
 
+    const resolvedSlot = targetSlot ?? await this._firstUnsolvedDailySlot(daily);
+    if (this._loadToken !== token) return;
+
     this.loadedPuzzles = daily;
     const total = this.loadedPuzzles.length;
-    const clampedSlot = Math.max(1, Math.min(targetSlot, total));
+    const clampedSlot = Math.max(1, Math.min(resolvedSlot, total));
     this._setPuzzleCounter(clampedSlot, total);
 
     await this.loadPuzzle(this.loadedPuzzles[clampedSlot - 1], 'daily', token);

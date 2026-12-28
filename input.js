@@ -646,7 +646,7 @@ export function applyInput(GameClass) {
       if (!catId) return;
       await withLoading(async () => {
         try {
-          await this.loadCategory(catId, e.detail?.targetPuz ?? 1);
+          await this.loadCategory(catId, e.detail?.targetPuz);
           // Shown after the load so it isn't replaced by the load's own toast.
           if (e.detail?.notice) this.showToast(e.detail.notice, 'error', 4000);
         } catch (err) {

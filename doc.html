@@ -164,10 +164,10 @@
       const backBook = params.get('book');
       const backPuzzle = params.get('puzzle');
       let backSuffix = '';
-      if (backBook && backPuzzle) {
+      if (backBook) {
         const backParams = new URLSearchParams();
         backParams.set('book', backBook);
-        backParams.set('puzzle', backPuzzle);
+        if (backPuzzle) backParams.set('puzzle', backPuzzle);
         backSuffix = `&${backParams.toString()}`;
         document.getElementById('back-to-game').href = `index.html?${backParams.toString()}`;
       }

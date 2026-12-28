@@ -742,8 +742,8 @@ export function applyRenderer(GameClass) {
         const currentParams = new URLSearchParams(window.location.search);
         const backBook = currentParams.get('book');
         const backPuzzle = currentParams.get('puzzle');
-        const backQuery = (backBook && backPuzzle)
-          ? `&book=${encodeURIComponent(backBook)}&puzzle=${encodeURIComponent(backPuzzle)}`
+        const backQuery = backBook
+          ? `&book=${encodeURIComponent(backBook)}${backPuzzle ? `&puzzle=${encodeURIComponent(backPuzzle)}` : ''}`
           : '';
         guideUrl = `doc.html?file=${encodeURIComponent(hint.guideDoc)}${backQuery}#${encodeURIComponent(hint.guideAnchor)}`;
       }

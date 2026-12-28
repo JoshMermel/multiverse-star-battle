@@ -106,7 +106,13 @@ class StarBattleGame {
                 targetPuz: this._getRememberedPuzzleNum(target.id),
                 notice: `Couldn't open that book, so here is ${target.label}.`,
               }
-              : { targetPuz: puzNum ?? (catId ? this._getRememberedPuzzleNum(target.id) : 1) },
+              : {
+                targetPuz: puzNum ?? (
+                  catId || this.isDailyCategory(target.id)
+                    ? this._getRememberedPuzzleNum(target.id)
+                    : 1
+                ),
+              },
           }));
         }
       }
@@ -249,8 +255,8 @@ class StarBattleGame {
     const currentParams = new URLSearchParams(window.location.search);
     const backBook = currentParams.get('book');
     const backPuzzle = currentParams.get('puzzle');
-    const backQuery = (backBook && backPuzzle)
-      ? `&book=${encodeURIComponent(backBook)}&puzzle=${encodeURIComponent(backPuzzle)}`
+    const backQuery = backBook
+      ? `&book=${encodeURIComponent(backBook)}${backPuzzle ? `&puzzle=${encodeURIComponent(backPuzzle)}` : ''}`
       : '';
     const hash = isRegionless ? '#regionless' : '';
     const solve1Anchor = document.getElementById('help-solve1-link');
@@ -290,7 +296,9 @@ class StarBattleGame {
     this._warnIfNotSaving(); // after the load toast, which it replaces
     this.updateControls();
     this.updateUrlParams(categoryId, puzzleData.id);
-    if (!this.isDailyCategory(categoryId)) {
+    if (this.isDailyCategory(categoryId)) {
+      this._rememberDailySlot(this.currentPuzzleNum);
+    } else {
       this._rememberPuzzlePosition(categoryId, puzzleData.id);
     }
   }
@@ -652,13 +660,13 @@ class StarBattleGame {
   }
 
   // Update browser URL query parameters without creating a new history entry.
+  // Daily omits `puzzle` so a tab left open on yesterday's Hard refreshes cleanly
+  // to today's first unsolved daily instead of pinning to Hard across days
+  // (same-day refreshes resume via date-keyed `sb_daily_slot` in localStorage).
   updateUrlParams(catId, puzNum) {
     const params = new URLSearchParams();
     params.set('book', catId);
-    if (this.isDailyCategory(catId)) {
-      const slot = parseInt(document.getElementById('puzzle-input').value, 10);
-      params.set('puzzle', DAILY_TIER_LABELS[slot - 1] ?? 'beginner');
-    } else {
+    if (!this.isDailyCategory(catId)) {
       params.set('puzzle', puzNum);
     }
     window.history.replaceState(null, '', `?${params.toString()}`);
